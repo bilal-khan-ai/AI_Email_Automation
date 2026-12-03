@@ -4073,6 +4073,89 @@ body.dark-mode .msg-reply-select-btn.is-selected {
     box-shadow: 0 0 12px rgba(52, 211, 153, 0.45);
 }
 
+.reply-target-context-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-sm);
+    background: var(--bg-card);
+    border: 1px solid rgba(45, 106, 79, 0.3);
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+}
+
+.reply-target-context-bar.is-empty {
+    border-color: rgba(245, 158, 11, 0.4);
+    background: rgba(245, 158, 11, 0.08);
+}
+
+body.dark-mode .reply-target-context-bar {
+    border-color: rgba(52, 211, 153, 0.35);
+}
+
+body.dark-mode .reply-target-context-bar.is-empty {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.12);
+}
+
+.reply-context-info {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.reply-context-info strong {
+    color: var(--text-primary);
+}
+
+.reply-context-view-btn {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 0.12rem 0.45rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--accent);
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.reply-context-view-btn:hover {
+    border-color: var(--accent);
+    background: rgba(45, 106, 79, 0.08);
+}
+
+.internal-reply-warning-banner {
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-left: 4px solid var(--warning, #f59e0b);
+    border-radius: var(--radius-sm);
+    backdrop-filter: blur(8px);
+    font-size: 0.82rem;
+    color: var(--text-primary);
+}
+
+.internal-reply-warning-dismiss {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0 0.2rem;
+    line-height: 1;
+}
+
+.internal-reply-warning-dismiss:hover {
+    color: var(--text-primary);
+}
+
 .msg-speaker-info {
     display: flex;
     align-items: center;

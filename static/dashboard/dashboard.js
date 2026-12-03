@@ -1762,6 +1762,8 @@ async function openTicket(ticketId, rowNumber) {
     }
     selectedReplyMessageId = null;
     defaultReplyMessageId = null;
+    window.currentTicketMessages = [];
+    updateReplyTargetComposerUi();
 
     const emailToEl = document.getElementById('emailTo');
     if (emailToEl) {
@@ -2205,6 +2207,98 @@ function getSenderInitials(sender) {
     return (clean[0] || '?').toUpperCase();
 }
 
+function getInternalMailDomain() {
+    return (
+        globalConfig && globalConfig.USER_EMAIL && globalConfig.USER_EMAIL.includes('@')
+            ? globalConfig.USER_EMAIL.split('@').pop().toLowerCase().trim()
+            : 'greenwaresolutions.com'
+    );
+}
+
+/**
+ * Determine whether a staff/logged message was sent strictly between internal addresses
+ * (no non-internal recipient in To:).
+ *
+ * @param {Object} msg - Thread message object
+ * @returns {boolean} True when internal-only
+ */
+function isInternalOnlyMessage(msg) {
+    if (!msg || !msg.is_internal) return false;
+    const internalDomain = getInternalMailDomain();
+    const toAddrs = extractEmailAddresses(msg.to_email || msg.to || '');
+    if (toAddrs.length > 0) {
+        return toAddrs.every(addr => addr.split('@').pop().toLowerCase() === internalDomain);
+    }
+    const activeTicket = currentTickets.find(t => t.id === currentTicketRow || t.ticket_id === currentTicketIdStr);
+    const custAddrs = extractEmailAddresses(activeTicket && activeTicket.customer_email ? activeTicket.customer_email : '');
+    if (custAddrs.length > 0) {
+        return custAddrs.every(addr => addr.split('@').pop().toLowerCase() === internalDomain);
+    }
+    return true;
+}
+
+function dismissInternalReplyWarning() {
+    const banner = document.getElementById('internalReplyWarningBanner');
+    if (banner) banner.classList.add('d-none');
+}
+
+function updateReplyTargetComposerUi() {
+    const contextBar = document.getElementById('replyTargetContextBar');
+    const warningBanner = document.getElementById('internalReplyWarningBanner');
+    const messages = Array.isArray(window.currentTicketMessages) ? window.currentTicketMessages : [];
+    const targetMsg = selectedReplyMessageId
+        ? messages.find(m => String(m.message_id || '') === selectedReplyMessageId)
+        : null;
+
+    if (contextBar) {
+        if (messages.length === 0) {
+            contextBar.classList.add('d-none');
+            contextBar.innerHTML = '';
+        } else if (targetMsg) {
+            const senderLabel = escapeHtml((targetMsg.sender || 'Unknown').trim());
+            const timeLabel = escapeHtml(formatDate(targetMsg.timestamp));
+            contextBar.classList.remove('d-none', 'is-empty');
+            contextBar.innerHTML = `
+                <span class="reply-context-info" title="Reply threads onto ${senderLabel}">
+                    <i class="fa fa-reply me-1"></i>
+                    <span>Replying to: <strong>${senderLabel}</strong> · ${timeLabel}</span>
+                </span>
+                <button type="button" class="reply-context-view-btn" onclick="scrollToSelectedReplyMessage()" title="Scroll to selected email">
+                    <i class="fa fa-crosshairs me-1"></i>View
+                </button>
+            `;
+        } else {
+            contextBar.classList.remove('d-none');
+            contextBar.classList.add('is-empty');
+            contextBar.innerHTML = `
+                <span class="reply-context-info">
+                    <i class="fa fa-circle-info me-1"></i>
+                    <span>No customer email selected — select one with <i class="fa fa-arrow-right mx-1"></i> or send as a new thread</span>
+                </span>
+            `;
+        }
+    }
+
+    if (warningBanner) {
+        if (targetMsg && isInternalOnlyMessage(targetMsg)) {
+            warningBanner.classList.remove('d-none');
+        } else {
+            warningBanner.classList.add('d-none');
+        }
+    }
+}
+
+function scrollToSelectedReplyMessage() {
+    if (!selectedReplyMessageId) return;
+    const cards = document.querySelectorAll('#emailChainContainer .message-card');
+    for (const card of cards) {
+        if (card.dataset.messageId === selectedReplyMessageId) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            break;
+        }
+    }
+}
+
 function updateReplyTargetHighlight() {
     const cards = document.querySelectorAll('#emailChainContainer .message-card');
     cards.forEach(card => {
@@ -2232,6 +2326,7 @@ function updateReplyTargetHighlight() {
             }
         }
     });
+    updateReplyTargetComposerUi();
 }
 
 function selectReplyTargetMessage(messageId) {
@@ -2286,7 +2381,8 @@ function renderThread(messages, serverDefaultReplyId) {
     if (!messages || messages.length === 0) {
         selectedReplyMessageId = null;
         defaultReplyMessageId = null;
-        container.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--text-secondary);"><span style="font-size: 2rem; display:block; margin-bottom: 0.5rem;">📭</span>No conversation history found.</div>';
+        container.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--text-secondary);"><span style="font-size: 2rem; display:block; margin-bottom: 0.5rem;"><i class="fa fa-inbox"></i></span>No conversation history found.</div>';
+        updateReplyTargetComposerUi();
         return;
     }
 
@@ -2367,6 +2463,15 @@ function renderThread(messages, serverDefaultReplyId) {
         const msgIdStr = String(msg.message_id || '');
         const canReplyToMsg = Boolean(msgIdStr && !msgIdStr.startsWith('sent_'));
         const isReplyTarget = canReplyToMsg && selectedReplyMessageId === msgIdStr;
+        const internalOnly = isInternalOnlyMessage(msg);
+        const roleBadgeClass = !msg.is_internal
+            ? 'bg-warning text-dark'
+            : (internalOnly ? 'bg-secondary' : 'bg-primary');
+        const roleBadgeHtml = !msg.is_internal
+            ? '<i class="fa fa-user me-1"></i> Customer Message'
+            : (internalOnly
+                ? '<i class="fa fa-lock me-1"></i> Internal Only'
+                : '<i class="fa fa-paper-plane me-1"></i> Sent to Customer');
 
         const messageCard = document.createElement('div');
         messageCard.className = `message-card ${msg.is_internal ? 'internal-note' : 'customer-message'}${isReplyTarget ? ' reply-target-active' : ''}`;
@@ -2438,8 +2543,8 @@ function renderThread(messages, serverDefaultReplyId) {
                     <div class="msg-speaker-info">
                         <div class="sender-avatar ${msg.is_internal ? 'staff' : 'customer'}">${initials}</div>
                         <div>
-                            <span class="badge ${msg.is_internal ? 'bg-primary' : 'bg-warning text-dark'}" style="font-size: 0.75rem;">
-                                ${msg.is_internal ? '🛡️ Staff Note / Reply' : '👤 Customer Message'}
+                            <span class="badge ${roleBadgeClass}" style="font-size: 0.75rem;">
+                                ${roleBadgeHtml}
                             </span>
                         </div>
                     </div>
@@ -2634,6 +2739,7 @@ function renderThread(messages, serverDefaultReplyId) {
             } catch (e) { }
         }
     });
+    updateReplyTargetComposerUi();
 }
 
 window.addEventListener('message', function (event) {
@@ -5111,7 +5217,7 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
         } else if (isTicketOpen && target && target.closest('.email-composer')) {
             addEmailAttachment(file);
-            showToast('📷 Screenshot attached to outbound email', false);
+            showToast('Screenshot attached to outbound email', false);
             e.preventDefault();
         }
     });

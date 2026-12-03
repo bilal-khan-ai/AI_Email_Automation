@@ -14,7 +14,7 @@
 <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Dashboard Header & Shared Styles - start -->
     <link rel="stylesheet" href="{{ url_for('static', filename='shared/theme.css') }}?v=20260901_2">
     <link rel="stylesheet" href="{{ url_for('static', filename='shared/components.css') }}?v=20260901_2">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard/dashboard.css') }}?v=20261123_bubbles">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard/dashboard.css') }}?v=20261203_reply_target">
     <script src="{{ url_for('static', filename='shared/theme.js') }}?v=20260901_2"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -391,6 +391,7 @@
                                 <h4 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary);"><i class="fa fa-paper-plane me-2 text-primary"></i> Reply Composer</h4>
                                 <button class="header-collapse-btn" onclick="toggleRightPanel()" title="Collapse Panel"><i class="fa fa-chevron-right"></i></button>
                             </div>
+                            <div id="replyTargetContextBar" class="reply-target-context-bar d-none"></div>
 
                             <div class="composer-field" style="margin-top: 0.75rem;">
                                 <label>To:</label>
@@ -468,6 +469,21 @@
 
                             <!-- Attachment Previews -->
                             <div id="emailAttachmentPreviewList" class="devops-attachment-preview-list mt-2"></div>
+                        </div>
+
+                        <!-- Non-blocking warning when an internal-only bubble is manually selected as reply target -->
+                        <div id="internalReplyWarningBanner" class="internal-reply-warning-banner d-none mt-2 mb-2 p-2 px-3">
+                            <div class="d-flex align-items-start gap-2">
+                                <i class="fa fa-triangle-exclamation text-warning mt-1"></i>
+                                <div class="flex-grow-1">
+                                    <span class="internal-reply-warning-text">
+                                        This email is internal-only. Replying on it will quote its content to the recipient—select a customer email with <i class="fa fa-arrow-right mx-1"></i> if unintended.
+                                    </span>
+                                </div>
+                                <button type="button" class="internal-reply-warning-dismiss" onclick="dismissInternalReplyWarning()" title="Dismiss notice">
+                                    <i class="fa fa-xmark"></i>
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Friendly In-UI Fallback Confirmation Banner (No Popup) -->
@@ -1081,7 +1097,7 @@
         }
     </script>
     <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap v2 ESM CDN Loader at Body Bottom - end -->
-    <script src="{{ url_for('static', filename='dashboard/dashboard.js') }}?v=20261123_bubbles"></script>
+    <script src="{{ url_for('static', filename='dashboard/dashboard.js') }}?v=20261203_reply_target"></script>
 </body>
 
 </html>
