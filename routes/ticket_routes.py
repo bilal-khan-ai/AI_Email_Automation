@@ -11,9 +11,11 @@ Ticket lifecycle HTTP routes:
 - Synchronous AI draft regeneration (/api/regenerate_ai_sync)
 """
 
+import re
 import uuid
 import base64
 import logging
+from email.utils import parseaddr
 from datetime import datetime, timezone
 from werkzeug.utils import secure_filename
 from flask import Blueprint, jsonify, request, session
@@ -32,6 +34,145 @@ from services.connectors.graph_connector import ParentMessageNotFoundError
 logger = logging.getLogger(__name__)
 
 ticket_bp = Blueprint('tickets', __name__)
+
+_EMAIL_ADDR_RE = re.compile(
+    r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+"
+)
+_FREE_EMAIL_DOMAINS = frozenset({
+    'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com',
+    'msn.com', 'yahoo.com', 'ymail.com', 'icloud.com', 'me.com', 'aol.com',
+    'protonmail.com', 'proton.me'
+})
+
+
+def _extract_email_addresses(raw_value: str) -> list:
+    """Extract normalized lowercase email addresses from a header or comma-separated string."""
+    if not raw_value or not isinstance(raw_value, str):
+        return []
+    matches = _EMAIL_ADDR_RE.findall(raw_value)
+    if matches:
+        return list(dict.fromkeys(m.strip().lower() for m in matches))
+    _, addr = parseaddr(raw_value)
+    return [addr.strip().lower()] if addr and '@' in addr else []
+
+
+def _domain_matches(domain: str, allowed_domains: set) -> bool:
+    """Return True if domain exactly matches or is a subdomain of any domain in allowed_domains."""
+    if not domain or not allowed_domains:
+        return False
+    return domain in allowed_domains or any(domain.endswith(f'.{d}') for d in allowed_domains)
+
+
+def _resolve_customer_domains(customer_email: str, client_groups: list, internal_domain: str) -> tuple:
+    """Resolve the customer's authorized domain set and freemail flag from client groups."""
+    addrs = _extract_email_addresses(customer_email)
+    primary_email = addrs[0] if addrs else ''
+    customer_domain = primary_email.split('@')[-1] if '@' in primary_email else ''
+    internal_norm = (internal_domain or '').strip().lower()
+
+    matched_domains = set()
+    matched_group = False
+    if customer_domain and customer_domain != internal_norm:
+        for group in client_groups or []:
+            raw_domains = (group.get('domains') or '').split(',')
+            group_domains = {
+                d.strip().lower() for d in raw_domains
+                if d.strip() and d.strip().lower() != internal_norm
+            }
+            if _domain_matches(customer_domain, group_domains):
+                matched_domains.update(group_domains)
+                matched_group = True
+
+        if not matched_domains:
+            matched_domains.add(customer_domain)
+
+    is_freemail = bool(customer_domain in _FREE_EMAIL_DOMAINS and not matched_group)
+    return primary_email, matched_domains, is_freemail
+
+
+def select_customer_reply_parent(
+    ticket: dict,
+    messages: list,
+    client_groups: list = None,
+    internal_domain: str = 'greenwaresolutions.com'
+):
+    """
+    Select the latest Graph API message_id safe for customer-facing reply threading.
+
+    Never selects internal-only team emails (which would cause Graph createReply/reply
+    to quote internal discussions to the customer). Matches the latest real Graph message
+    that either has a customer-domain recipient in To: or is an inbound customer email.
+    """
+    if not messages:
+        return None
+
+    primary_email, customer_domains, is_freemail = _resolve_customer_domains(
+        (ticket or {}).get('customer_email') or '',
+        client_groups or [],
+        internal_domain
+    )
+
+    def _is_customer_addr(addr: str) -> bool:
+        if not addr or '@' not in addr:
+            return False
+        domain = addr.split('@')[-1].lower()
+        if domain == (internal_domain or '').strip().lower():
+            return False
+        if is_freemail:
+            return addr.lower() == primary_email
+        if customer_domains:
+            return _domain_matches(domain, customer_domains)
+        return True
+
+    for msg in reversed(messages):
+        msg_id = msg.get('message_id')
+        if not msg_id or str(msg_id).startswith('sent_'):
+            continue
+
+        to_addrs = _extract_email_addresses(msg.get('to_email') or msg.get('to') or '')
+        sender_addrs = _extract_email_addresses(msg.get('sender') or '')
+
+        has_customer_in_to = any(_is_customer_addr(addr) for addr in to_addrs)
+        is_inbound_customer = (not bool(msg.get('is_internal'))) and any(
+            _is_customer_addr(addr) for addr in sender_addrs
+        )
+
+        if has_customer_in_to or is_inbound_customer:
+            return msg_id
+
+    return None
+
+
+def resolve_reply_parent_message_id(
+    ticket: dict,
+    messages: list,
+    requested_parent_id: str = None,
+    client_groups: list = None,
+    internal_domain: str = 'greenwaresolutions.com'
+):
+    """
+    Resolve the Graph API parent_message_id for a reply.
+
+    If the agent explicitly selected a valid non-synthetic message_id belonging to
+    this ticket thread, honor that selection; otherwise fall back to the automatic
+    customer-domain parent selection.
+    """
+    clean_requested = (requested_parent_id or '').strip()
+    if clean_requested and not clean_requested.startswith('sent_'):
+        valid_ids = {
+            str(m.get('message_id'))
+            for m in (messages or [])
+            if m.get('message_id') and not str(m.get('message_id')).startswith('sent_')
+        }
+        if clean_requested in valid_ids:
+            return clean_requested
+
+    return select_customer_reply_parent(
+        ticket=ticket,
+        messages=messages,
+        client_groups=client_groups,
+        internal_domain=internal_domain
+    )
 
 
 @ticket_bp.route('/api/tickets')
@@ -86,9 +227,22 @@ def get_ticket_details(ticket_id):
 @ticket_bp.route('/api/ticket_messages/<ticket_id>')
 @login_required
 def get_ticket_messages(ticket_id):
-    """Get all messages for a specific ticket thread."""
+    """Get all messages for a specific ticket thread along with the default reply target."""
     messages = sql_logger.get_thread_messages(ticket_id)
-    
+    ticket = sql_logger.get_ticket_by_id(ticket_id)
+    client_groups = sql_logger.get_client_groups() or []
+    internal_domain = (
+        Config.USER_EMAIL.split('@')[-1].lower()
+        if Config.USER_EMAIL and '@' in Config.USER_EMAIL
+        else 'greenwaresolutions.com'
+    )
+    default_reply_message_id = select_customer_reply_parent(
+        ticket=ticket,
+        messages=messages,
+        client_groups=client_groups,
+        internal_domain=internal_domain
+    )
+
     # Mark ticket as read when thread is viewed
     was_unread = sql_logger.mark_ticket_as_read(ticket_id)
     if was_unread:
@@ -98,8 +252,11 @@ def get_ticket_messages(ticket_id):
                 'ticket_id': ticket_id,
                 'updated_by': session.get('user_id')
             })
-        
-    return jsonify({'messages': messages})
+
+    return jsonify({
+        'messages': messages,
+        'default_reply_message_id': default_reply_message_id
+    })
 
 
 @ticket_bp.route('/api/update_ticket', methods=['POST'])
@@ -413,14 +570,21 @@ def send_to_customer():
             final_cc = cc
             final_bcc = bcc
         
-        # Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Direct reply and send without automated fallback - start
         messages = sql_logger.get_thread_messages(ticket_id)
-        # Select the latest message with a valid Graph API message ID (ignore internal/sent synthetic IDs)
-        real_messages = [
-            m for m in messages 
-            if m.get('message_id') and not str(m.get('message_id')).startswith('sent_')
-        ]
-        last_message_id = real_messages[-1].get('message_id') if real_messages else None
+        client_groups = sql_logger.get_client_groups() or []
+        internal_domain = (
+            Config.USER_EMAIL.split('@')[-1].lower()
+            if Config.USER_EMAIL and '@' in Config.USER_EMAIL
+            else 'greenwaresolutions.com'
+        )
+        requested_parent_id = request.form.get('parent_message_id')
+        last_message_id = resolve_reply_parent_message_id(
+            ticket=ticket,
+            messages=messages,
+            requested_parent_id=requested_parent_id,
+            client_groups=client_groups,
+            internal_domain=internal_domain
+        )
 
         if Config.TEST_MODE:
             intended_msg = f"<hr><p style='color: #666; font-size: 0.8em;'><b>[TEST MODE]</b><br>"

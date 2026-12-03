@@ -379,12 +379,14 @@ class GraphConnector:
         attachments = attachments or []
         formatted_attachments = [self._format_attachment(a) for a in attachments]
 
-        # Calculate total payload size to decide between single-shot and upload session
+        # Calculate total payload size and inline CID usage to choose standard vs. draft reply
         total_size = sum(len(a.get('contentBytes', '')) for a in formatted_attachments)
         has_large_file = any(len(a.get('contentBytes', '')) >= 3 * 1024 * 1024 for a in formatted_attachments)
+        has_inline_images = any(bool(a.get('isInline')) for a in formatted_attachments)
 
         try:
-            if not has_large_file and total_size < 3.5 * 1024 * 1024:
+            # Draft-based reply ensures Exchange binds cid: inline images reliably on the HTML body
+            if not has_large_file and total_size < 3.5 * 1024 * 1024 and not has_inline_images:
                 # FAST PATH: Standard single-shot reply
                 return self._send_standard_reply(
                     user_email=user_email,
@@ -396,8 +398,11 @@ class GraphConnector:
                     formatted_attachments=formatted_attachments
                 )
             else:
-                # CHUNKED PATH: Draft creation + Upload Session
-                logger.info(f"Payload size ({total_size / (1024*1024):.2f} MB) requires Graph Upload Session")
+                # DRAFT PATH: Draft creation + body merge + attachments/upload session
+                logger.info(
+                    f"Using Graph createReply draft path (size={total_size / (1024*1024):.2f} MB, "
+                    f"inline={has_inline_images})"
+                )
                 return self._send_draft_chunked_reply(
                     user_email=user_email,
                     parent_message_id=parent_message_id,
@@ -441,9 +446,9 @@ class GraphConnector:
 
         reply_message: Dict[str, Any] = {}
         if to_email:
-            parsed_to = self._parse_recipient(to_email)
+            parsed_to = self._parse_recipients_list(to_email)
             if parsed_to:
-                reply_message['toRecipients'] = [parsed_to]
+                reply_message['toRecipients'] = parsed_to
         if cc:
             reply_message['ccRecipients'] = self._parse_recipients_list(cc)
         if bcc:
@@ -465,6 +470,21 @@ class GraphConnector:
             return True
         return False
 
+    @staticmethod
+    def _merge_reply_body_with_draft(reply_html: str, draft_body_html: str) -> str:
+        """Prepend reply HTML into the Graph createReply draft body while preserving the quoted parent thread."""
+        if not draft_body_html:
+            return reply_html
+        append_marker = re.search(r'<div[^>]+id=["\']appendonsend["\'][^>]*>', draft_body_html, re.IGNORECASE)
+        if append_marker:
+            idx = append_marker.start()
+            return f"{draft_body_html[:idx]}{reply_html}<br>{draft_body_html[idx:]}"
+        body_open = re.search(r'<body[^>]*>', draft_body_html, re.IGNORECASE)
+        if body_open:
+            idx = body_open.end()
+            return f"{draft_body_html[:idx]}{reply_html}<br>{draft_body_html[idx:]}"
+        return f"{reply_html}<br>{draft_body_html}"
+
     def _send_draft_chunked_reply(
         self,
         user_email: str,
@@ -475,7 +495,7 @@ class GraphConnector:
         bcc: str,
         formatted_attachments: list
     ) -> bool:
-        """Creates a draft reply, uploads large files via createUploadSession, and sends draft."""
+        """Creates a draft reply, uploads inline/large files, and sends the draft."""
         headers = self._get_auth_headers()
 
         # Step 1: Create draft reply
@@ -484,19 +504,21 @@ class GraphConnector:
         resp.raise_for_status()
         draft_msg = resp.json()
         draft_id = draft_msg['id']
+        existing_draft_html = (draft_msg.get('body') or {}).get('content', '')
+        merged_html = self._merge_reply_body_with_draft(body, existing_draft_html)
 
         # Step 2: Update draft body and recipient overrides
         update_draft_url = f"{GRAPH_BASE_URL}/users/{user_email}/messages/{draft_id}"
         patch_payload: Dict[str, Any] = {
             "body": {
                 "contentType": "HTML",
-                "content": body
+                "content": merged_html
             }
         }
         if to_email:
-            parsed_to = self._parse_recipient(to_email)
+            parsed_to = self._parse_recipients_list(to_email)
             if parsed_to:
-                patch_payload['toRecipients'] = [parsed_to]
+                patch_payload['toRecipients'] = parsed_to
         if cc:
             patch_payload['ccRecipients'] = self._parse_recipients_list(cc)
         if bcc:
@@ -587,9 +609,9 @@ class GraphConnector:
                 message["conversationId"] = conversation_id
 
             if to_email:
-                parsed_to = self._parse_recipient(to_email)
+                parsed_to = self._parse_recipients_list(to_email)
                 if parsed_to:
-                    message["toRecipients"] = [parsed_to]
+                    message["toRecipients"] = parsed_to
             if cc:
                 message["ccRecipients"] = self._parse_recipients_list(cc)
             if bcc:

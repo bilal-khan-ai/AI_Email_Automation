@@ -183,38 +183,51 @@ def extract_inline_images(html_content: str) -> tuple:
     """
     Extract embedded base64 images and local /api/inline_image references from HTML
     and replace them with CID references.
-    
+
     Returns:
         tuple: (modified_html, inline_attachments_list)
     """
     if not html_content:
         return html_content, []
-    
+
     from bs4 import BeautifulSoup
+    import hashlib
     import re
     import uuid
     import base64
-    
+
     soup = BeautifulSoup(html_content, 'html.parser')
     inline_attachments = []
     img_tags = soup.find_all('img')
-    
+
     for idx, img in enumerate(img_tags):
-        src = img.get('src', '')
-        match = re.match(r'^data:(image/[a-zA-Z0-9\-\+\.]+);base64,(.+)$', src)
+        src = (img.get('src') or '').strip()
+        match = re.match(r'^data:(image/[a-zA-Z0-9\-\+\.]+)(?:;[^,]*)?;base64,(.+)$', src, re.DOTALL | re.IGNORECASE)
         if match:
-            content_type = match.group(1)
-            base64_data = match.group(2).strip()
-            
+            content_type = match.group(1).lower()
+            base64_data = re.sub(r'\s+', '', match.group(2))
+
             ext = content_type.split('/')[-1]
             if ext == 'jpeg':
                 ext = 'jpg'
-            
-            cid = f"inline_img_{uuid.uuid4().hex[:12]}"
-            filename = f"inline_image_{idx}.{ext}"
-            
+            elif ext == 'svg+xml':
+                ext = 'svg'
+
+            try:
+                raw_bytes = base64.b64decode(base64_data)
+                content_hash = hashlib.sha256(raw_bytes).hexdigest()
+                filename = f"{content_hash}.{ext}"
+                filepath = os.path.join(INLINE_UPLOAD_FOLDER, filename)
+                if not os.path.exists(filepath):
+                    with open(filepath, 'wb') as f:
+                        f.write(raw_bytes)
+                cid = f"inline_img_{content_hash[:12]}"
+            except Exception:
+                cid = f"inline_img_{uuid.uuid4().hex[:12]}"
+                filename = f"inline_image_{idx}.{ext}"
+
             img['src'] = f"cid:{cid}"
-            
+
             inline_attachments.append({
                 'name': filename,
                 'content_id': cid,
@@ -233,9 +246,9 @@ def extract_inline_images(html_content: str) -> tuple:
                     ext = stored_filename.rsplit('.', 1)[-1].lower() if '.' in stored_filename else 'png'
                     content_type = f"image/{ext.replace('jpg', 'jpeg')}"
                     cid = f"inline_img_{uuid.uuid4().hex[:12]}"
-                    
+
                     img['src'] = f"cid:{cid}"
-                    
+
                     inline_attachments.append({
                         'name': stored_filename,
                         'content_id': cid,
@@ -245,7 +258,7 @@ def extract_inline_images(html_content: str) -> tuple:
                     })
                 except Exception as e:
                     logger.warning(f"Failed to read local inline image {filepath}: {e}")
-            
+
     return str(soup), inline_attachments
 
 

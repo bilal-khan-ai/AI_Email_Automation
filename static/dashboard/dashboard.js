@@ -17,6 +17,8 @@ let currentCustomerFilter = null;
 let currentSortMode = 'default';
 let isTicketLocked = false;
 let isRightPanelCollapsed = false;
+let selectedReplyMessageId = null;
+let defaultReplyMessageId = null;
 let currentTicketStatus = null; // Added this as it was used but not declared globally in the snippet (or was it?)
 let currentPage = 1;
 const pageSize = 50;
@@ -1758,6 +1760,8 @@ async function openTicket(ticketId, rowNumber) {
         isRightPanelCollapsed = true;
         rightPanel.classList.add('collapsed');
     }
+    selectedReplyMessageId = null;
+    defaultReplyMessageId = null;
 
     const emailToEl = document.getElementById('emailTo');
     if (emailToEl) {
@@ -1911,7 +1915,7 @@ async function openTicket(ticketId, rowNumber) {
         if (currentActive) currentActive.messages = messages;
         window.currentTicketMessages = messages;
 
-        renderThread(messages);
+        renderThread(messages, data.default_reply_message_id);
         populateEmailTicketChips(messages);
         dismissNewEmailConfirmation();
 
@@ -1931,10 +1935,9 @@ async function openTicket(ticketId, rowNumber) {
                 else ccField.classList.add('hidden');
                 bccField.classList.add('hidden');
             } else if (messages.length > 0) {
-                const sorted = [...messages].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-                const latest = sorted[0];
-                const ccVal = latest.cc || '';
-                const bccVal = latest.bcc || '';
+                const latestCustomerMsg = findLatestCustomerFacingMessage(messages);
+                const ccVal = latestCustomerMsg ? (latestCustomerMsg.cc || '') : '';
+                const bccVal = latestCustomerMsg ? (latestCustomerMsg.bcc || '') : '';
                 emailCC.value = ccVal;
                 emailBCC.value = bccVal;
                 if (tagInputs['emailCC']) tagInputs['emailCC'].setValues(extractEmailAddresses(ccVal));
@@ -1959,6 +1962,40 @@ async function openTicket(ticketId, rowNumber) {
         console.error("Error fetching messages:", err);
         emailChainContainer.innerHTML = '<p style="color:red; padding:10px;">Error loading thread.</p>';
     }
+}
+
+/**
+ * Select the most recent customer-facing message in a thread so internal
+ * team emails never leak into reply CC/BCC headers.
+ *
+ * @param {Array<Object>} messages - Thread messages
+ * @returns {Object|null} Latest customer-facing message or null
+ */
+function findLatestCustomerFacingMessage(messages) {
+    if (!Array.isArray(messages) || messages.length === 0) return null;
+
+    const domainInfo = getCustomerGroupAndStaffDomains();
+    const customerDomains = domainInfo.customerOnlyDomains;
+    const sorted = [...messages].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    const matchesCustomerDomain = (emailList) => emailList.some(addr => {
+        const domain = addr.split('@').pop().toLowerCase().trim();
+        if (!domain || domain === 'greenwaresolutions.com') return false;
+        if (customerDomains.size === 0) return true;
+        return customerDomains.has(domain) || [...customerDomains].some(d => domain.endsWith('.' + d));
+    });
+
+    for (const msg of sorted) {
+        const toAddrs = extractEmailAddresses(msg.to_email || msg.to || '');
+        const senderAddrs = extractEmailAddresses(msg.sender || '');
+        const hasCustomerInTo = matchesCustomerDomain(toAddrs);
+        const isCustomerInbound = !msg.is_internal && matchesCustomerDomain(senderAddrs);
+        if (hasCustomerInTo || isCustomerInbound) {
+            return msg;
+        }
+    }
+
+    return sorted.find(m => !m.is_internal) || null;
 }
 
 async function changeTicketStatus() {
@@ -2168,11 +2205,93 @@ function getSenderInitials(sender) {
     return (clean[0] || '?').toUpperCase();
 }
 
-function renderThread(messages) {
+function updateReplyTargetHighlight() {
+    const cards = document.querySelectorAll('#emailChainContainer .message-card');
+    cards.forEach(card => {
+        const msgId = card.dataset.messageId || '';
+        const isTarget = Boolean(msgId && selectedReplyMessageId && msgId === selectedReplyMessageId);
+        card.classList.toggle('reply-target-active', isTarget);
+
+        const actions = card.querySelector('.msg-header-actions');
+        if (actions) {
+            let badge = actions.querySelector('.reply-target-badge');
+            if (isTarget && !badge) {
+                badge = document.createElement('span');
+                badge.className = 'reply-target-badge';
+                badge.title = 'Your reply will thread onto and quote this email';
+                badge.innerHTML = '<i class="fa fa-reply me-1"></i>Replying here';
+                actions.insertBefore(badge, actions.firstChild);
+            } else if (!isTarget && badge) {
+                badge.remove();
+            }
+
+            const btn = actions.querySelector('.msg-reply-select-btn');
+            if (btn) {
+                btn.classList.toggle('is-selected', isTarget);
+                btn.title = isTarget ? 'Selected email for reply' : 'Reply to this email';
+            }
+        }
+    });
+}
+
+function selectReplyTargetMessage(messageId) {
+    if (!messageId || String(messageId).startsWith('sent_')) return;
+
+    selectedReplyMessageId = String(messageId);
+    updateReplyTargetHighlight();
+
+    const rightPanel = document.getElementById('rightPanel');
+    if (rightPanel) {
+        isRightPanelCollapsed = false;
+        rightPanel.classList.remove('collapsed');
+    }
+
+    // Preserve user-edited recipients; only auto-fill an external counterparty when To is empty or internal-only
+    if (!testMode && Array.isArray(window.currentTicketMessages)) {
+        const internalDomain = (
+            globalConfig && globalConfig.USER_EMAIL && globalConfig.USER_EMAIL.includes('@')
+                ? globalConfig.USER_EMAIL.split('@').pop().toLowerCase().trim()
+                : 'greenwaresolutions.com'
+        );
+        const emailToEl = document.getElementById('emailTo');
+        const currentToAddrs = extractEmailAddresses(emailToEl ? emailToEl.value : '');
+        const needsExternalTo = currentToAddrs.length === 0 || currentToAddrs.every(a => a.split('@').pop() === internalDomain);
+
+        if (needsExternalTo) {
+            const targetMsg = window.currentTicketMessages.find(m => String(m.message_id || '') === selectedReplyMessageId);
+            if (targetMsg) {
+                const candidates = [
+                    ...extractEmailAddresses(targetMsg.sender || ''),
+                    ...extractEmailAddresses(targetMsg.to_email || targetMsg.to || ''),
+                    ...extractEmailAddresses(targetMsg.cc || '')
+                ];
+                const externalAddr = candidates.find(a => a.split('@').pop() !== internalDomain);
+                if (externalAddr && emailToEl) {
+                    emailToEl.value = externalAddr;
+                    if (tagInputs['emailTo']) {
+                        tagInputs['emailTo'].setValues([externalAddr]);
+                    }
+                }
+            }
+        }
+    }
+
+    if (tiptapEditor && !isTicketLocked) {
+        tiptapEditor.commands.focus();
+    }
+}
+
+function renderThread(messages, serverDefaultReplyId) {
     const container = document.getElementById('emailChainContainer');
     if (!messages || messages.length === 0) {
+        selectedReplyMessageId = null;
+        defaultReplyMessageId = null;
         container.innerHTML = '<div style="text-align:center; padding: 2rem; color: var(--text-secondary);"><span style="font-size: 2rem; display:block; margin-bottom: 0.5rem;">📭</span>No conversation history found.</div>';
         return;
+    }
+
+    if (serverDefaultReplyId !== undefined) {
+        defaultReplyMessageId = serverDefaultReplyId ? String(serverDefaultReplyId) : null;
     }
 
     const sortedMessages = [...messages].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
@@ -2197,6 +2316,17 @@ function renderThread(messages) {
         }
         uniqueMessages.push(m);
     });
+
+    const validGraphIds = new Set(
+        uniqueMessages
+            .map(m => String(m.message_id || ''))
+            .filter(id => id && !id.startsWith('sent_'))
+    );
+    if (!selectedReplyMessageId || !validGraphIds.has(selectedReplyMessageId)) {
+        selectedReplyMessageId = (defaultReplyMessageId && validGraphIds.has(defaultReplyMessageId))
+            ? defaultReplyMessageId
+            : null;
+    }
 
     const globalCidMap = {};
     uniqueMessages.forEach(m => {
@@ -2234,8 +2364,13 @@ function renderThread(messages) {
             }
         }
 
+        const msgIdStr = String(msg.message_id || '');
+        const canReplyToMsg = Boolean(msgIdStr && !msgIdStr.startsWith('sent_'));
+        const isReplyTarget = canReplyToMsg && selectedReplyMessageId === msgIdStr;
+
         const messageCard = document.createElement('div');
-        messageCard.className = `message-card ${msg.is_internal ? 'internal-note' : 'customer-message'}`;
+        messageCard.className = `message-card ${msg.is_internal ? 'internal-note' : 'customer-message'}${isReplyTarget ? ' reply-target-active' : ''}`;
+        if (msgIdStr) messageCard.dataset.messageId = msgIdStr;
         if (index === 0) messageCard.classList.add('expanded');
 
         let rawSender = (msg.sender || '').trim();
@@ -2308,7 +2443,11 @@ function renderThread(messages) {
                             </span>
                         </div>
                     </div>
-                    <span class="msg-time-badge"><i class="far fa-clock"></i> ${timestamp}</span>
+                    <div class="msg-header-actions">
+                        ${isReplyTarget ? '<span class="reply-target-badge" title="Your reply will thread onto and quote this email"><i class="fa fa-reply me-1"></i>Replying here</span>' : ''}
+                        <span class="msg-time-badge"><i class="far fa-clock"></i> ${timestamp}</span>
+                        ${canReplyToMsg ? `<button type="button" class="msg-reply-select-btn ${isReplyTarget ? 'is-selected' : ''}" title="${isReplyTarget ? 'Selected email for reply' : 'Reply to this email'}"><i class="fa fa-arrow-right"></i></button>` : ''}
+                    </div>
                 </div>
                 <div class="msg-header-cols">
                     <div class="msg-header-col">
@@ -2345,6 +2484,14 @@ function renderThread(messages) {
             </div>
         `;
 // Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Upgraded Email Chain UI with Avatars and Time-Gap Dividers - end
+
+        const replySelectBtn = messageCard.querySelector('.msg-reply-select-btn');
+        if (replySelectBtn) {
+            replySelectBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                selectReplyTargetMessage(msgIdStr);
+            });
+        }
 
         messageCard.addEventListener('click', function (e) {
             toggleMessage(this, e);
@@ -3706,7 +3853,152 @@ document.addEventListener('click', (e) => {
     }
 });
 
-// Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Tiptap v2 Editor and Azure DevOps Integration Logic - start
+const pendingInlineUploadPromises = new Set();
+
+function trackInlineUpload(promise) {
+    pendingInlineUploadPromises.add(promise);
+    promise.finally(() => pendingInlineUploadPromises.delete(promise));
+    return promise;
+}
+
+async function waitForPendingInlineUploads() {
+    if (pendingInlineUploadPromises.size === 0) return;
+    await Promise.allSettled([...pendingInlineUploadPromises]);
+}
+
+function readBlobAsDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('Failed to read clipboard image'));
+        reader.readAsDataURL(blob);
+    });
+}
+
+function replaceEditorImageSrc(editorInstance, oldSrc, res) {
+    if (!editorInstance || editorInstance.isDestroyed || !editorInstance.view || !res || !res.url) return;
+    const { state, dispatch } = editorInstance.view;
+    let tr = state.tr;
+    let updated = false;
+    state.doc.descendants((node, pos) => {
+        if (node.type && node.type.name === 'image' && node.attrs && node.attrs.src === oldSrc) {
+            tr = tr.setNodeMarkup(pos, undefined, {
+                ...node.attrs,
+                src: res.url,
+                alt: res.name || node.attrs.alt || 'image',
+                title: res.cid || node.attrs.title || ''
+            });
+            updated = true;
+        }
+    });
+    if (updated) {
+        dispatch(tr);
+    }
+}
+
+async function insertPastedImageFile(editorInstance, blob) {
+    if (!editorInstance || !blob) return;
+    const fallbackName = blob.name || `pasted_image_${Date.now()}.png`;
+    const uploadFile = blob instanceof File && blob.name
+        ? blob
+        : new File([blob], fallbackName, { type: blob.type || 'image/png' });
+
+    let dataUrl = null;
+    try {
+        dataUrl = await readBlobAsDataUrl(uploadFile);
+        editorInstance.chain().focus().setImage({ src: dataUrl, alt: fallbackName }).run();
+    } catch (readErr) {
+        console.error('Failed to preview pasted image:', readErr);
+    }
+
+    const res = await uploadInlineImageFile(uploadFile);
+    if (res && res.url) {
+        if (dataUrl) {
+            replaceEditorImageSrc(editorInstance, dataUrl, res);
+        } else {
+            editorInstance.chain().focus().setImage({
+                src: res.url,
+                alt: res.name || fallbackName,
+                title: res.cid || ''
+            }).run();
+        }
+    } else if (!dataUrl) {
+        showToast('Failed to attach pasted inline image.', true);
+    }
+}
+
+function extractClipboardImageFiles(clipboardData) {
+    const images = [];
+    if (!clipboardData) return images;
+
+    const imageExtRegex = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+    if (clipboardData.items) {
+        for (const item of clipboardData.items) {
+            if (item.type && item.type.indexOf('image') === 0) {
+                const file = item.getAsFile();
+                if (file) images.push(file);
+            }
+        }
+    }
+
+    if (images.length === 0 && clipboardData.files) {
+        for (const file of clipboardData.files) {
+            if ((file.type && file.type.startsWith('image/')) || imageExtRegex.test(file.name || '')) {
+                images.push(file);
+            }
+        }
+    }
+    return images;
+}
+
+async function convertHtmlImgSrcToInline(imgEl) {
+    const src = (imgEl.getAttribute('src') || '').trim();
+    if (!src || src.includes('/api/inline_image/')) return;
+
+    try {
+        let file = null;
+        if (src.startsWith('data:image/')) {
+            const resp = await fetch(src);
+            const blob = await resp.blob();
+            const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').split('+')[0];
+            file = new File([blob], `pasted_image_${Date.now()}.${ext}`, { type: blob.type || 'image/png' });
+        } else if (src.startsWith('blob:') || src.startsWith('/api/view_attachment') || src.startsWith(`${window.location.origin}/api/view_attachment`)) {
+            const resp = await fetch(src);
+            if (!resp.ok) return;
+            const blob = await resp.blob();
+            if (!blob.type || !blob.type.startsWith('image/')) return;
+            const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').split('+')[0];
+            file = new File([blob], `inline_image_${Date.now()}.${ext}`, { type: blob.type });
+        }
+
+        if (file) {
+            const res = await uploadInlineImageFile(file);
+            if (res && res.url) {
+                imgEl.setAttribute('src', res.url);
+                imgEl.setAttribute('title', res.cid || '');
+                if (!imgEl.getAttribute('alt')) imgEl.setAttribute('alt', res.name || 'image');
+            }
+        }
+    } catch (err) {
+        console.warn('Could not normalize pasted HTML image:', err);
+    }
+}
+
+async function processAndInsertPastedHtml(editorInstance, htmlString) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(htmlString, 'text/html');
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    await Promise.all(imgs.map(convertHtmlImgSrcToInline));
+
+    const cleanHtml = DOMPurify.sanitize(doc.body.innerHTML, {
+        ADD_TAGS: ['p', 'br', 'strong', 'em', 'u', 's', 'a', 'ul', 'ol', 'li', 'blockquote', 'img', 'div', 'span'],
+        ADD_ATTR: ['src', 'alt', 'title', 'href', 'target', 'class']
+    });
+    if (cleanHtml && editorInstance) {
+        editorInstance.chain().focus().insertContent(cleanHtml).run();
+    }
+}
+
 async function uploadInlineImageFile(file) {
     const formData = new FormData();
     formData.append('file', file);
@@ -3724,7 +4016,6 @@ async function uploadInlineImageFile(file) {
     return null;
 }
 
-// Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap Instances for Email, DevOps Description and Repro Steps - start
 let devopsDescEditor = null;
 let devopsReproEditor = null;
 
@@ -3757,20 +4048,23 @@ function setupTiptapEditorHelper(elementId, toolbarId, imageInputId, placeholder
                 spellcheck: 'true'
             },
             handlePaste: (view, event) => {
-                const items = (event.clipboardData || event.originalEvent.clipboardData).items;
-                for (const item of items) {
-                    if (item.type && item.type.indexOf('image') === 0) {
-                        const blob = item.getAsFile();
-                        if (blob) {
-                            uploadInlineImageFile(blob).then(res => {
-                                if (res && res.url && editorInstance) {
-                                    editorInstance.chain().focus().setImage({ src: res.url, alt: res.name || 'image', title: res.cid }).run();
-                                }
-                            });
-                            return true;
-                        }
-                    }
+                const clipboardData = event.clipboardData || event.originalEvent?.clipboardData;
+                if (!clipboardData) return false;
+
+                const imageFiles = extractClipboardImageFiles(clipboardData);
+                if (imageFiles.length > 0) {
+                    imageFiles.forEach(file => {
+                        trackInlineUpload(insertPastedImageFile(editorInstance, file));
+                    });
+                    return true;
                 }
+
+                const htmlData = clipboardData.getData('text/html');
+                if (htmlData && /<img\b/i.test(htmlData)) {
+                    trackInlineUpload(processAndInsertPastedHtml(editorInstance, htmlData));
+                    return true;
+                }
+
                 return false;
             },
             handleDrop: (view, event, slice, moved) => {
@@ -4233,6 +4527,8 @@ async function sendToCustomer(bypassDomainSafety = false) {
 async function proceedWithSendToCustomer(forceNewEmail = false) {
     if (isTicketLocked || isSendingEmail) return;
 
+    await waitForPendingInlineUploads();
+
     const emailContent = tiptapEditor ? tiptapEditor.getHTML() : '';
     const assignedTo = document.getElementById('modal-assignment').value;
     const sendTo = document.getElementById('emailTo').value;
@@ -4249,6 +4545,9 @@ async function proceedWithSendToCustomer(forceNewEmail = false) {
     formData.append('cc', document.getElementById('emailCC') ? document.getElementById('emailCC').value : '');
     formData.append('bcc', document.getElementById('emailBCC') ? document.getElementById('emailBCC').value : '');
     formData.append('force_new_email', forceNewEmail ? 'true' : 'false');
+    if (selectedReplyMessageId && !String(selectedReplyMessageId).startsWith('sent_')) {
+        formData.append('parent_message_id', selectedReplyMessageId);
+    }
 
     emailPendingAttachments.forEach((att, index) => {
         formData.append(`attachment_${index}`, att.file);
@@ -4281,6 +4580,7 @@ async function proceedWithSendToCustomer(forceNewEmail = false) {
         dismissNewEmailConfirmation();
         showToast('Email sent successfully! Ticket remains open.', false);
         emailPendingAttachments = [];
+        selectedReplyMessageId = null;
         renderEmailAttachmentPreviews();
         loadTickets();
         
@@ -4289,7 +4589,7 @@ async function proceedWithSendToCustomer(forceNewEmail = false) {
             const res = await fetch(`/api/ticket_messages/${currentTicketIdStr}`);
             if (res.ok) {
                 const d = await res.json();
-                renderThread(d.messages || []);
+                renderThread(d.messages || [], d.default_reply_message_id);
                 populateEmailTicketChips(d.messages || []);
             }
         }
@@ -4777,32 +5077,42 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 2. Global Clipboard Paste Listener for Attachments (Ctrl+V) - Excludes Rich Text Editors to prevent duplication
+    // Global Clipboard Paste Listener for Attachments (Ctrl+V) - Excludes Rich Text Editors to prevent duplication
     window.addEventListener('paste', (e) => {
         const drawer = document.getElementById('devopsCreateDrawer');
-        if (!drawer || !drawer.classList.contains('open')) return;
+        const isDevOpsOpen = Boolean(drawer && drawer.classList.contains('open'));
+        const ticketModal = document.getElementById('ticketModal');
+        const isTicketOpen = Boolean(ticketModal && ticketModal.classList.contains('active'));
 
-        // If user is pasting inside an active contenteditable editor (Tiptap), let the editor handle inline pasting
+        if (!isDevOpsOpen && !isTicketOpen) return;
+
+        // If user is pasting inside an active contenteditable editor (Tiptap) or text input, let it handle inline pasting
         const target = e.target;
-        if (target && (target.closest('.tiptap-editor-element') || target.closest('.tiptap-wrapper') || target.isContentEditable)) {
+        if (target && (
+            target.closest('.tiptap-editor-element') ||
+            target.closest('.tiptap-wrapper') ||
+            target.isContentEditable ||
+            target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA'
+        )) {
             return;
         }
 
-        const items = (e.clipboardData || window.clipboardData)?.items;
-        if (!items) return;
+        const imageFiles = extractClipboardImageFiles(e.clipboardData || window.clipboardData);
+        if (imageFiles.length === 0) return;
 
-        for (let i = 0; i < items.length; i++) {
-            if (items[i].type && items[i].type.indexOf('image') !== -1) {
-                const blob = items[i].getAsFile();
-                if (blob) {
-                    const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-                    const file = new File([blob], `screenshot_${nowStr}.png`, { type: blob.type });
-                    addDevOpsAttachment(file);
-                    showToast('📷 Screenshot attached to work item files', false);
-                    e.preventDefault();
-                    return;
-                }
-            }
+        const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const rawBlob = imageFiles[0];
+        const file = new File([rawBlob], rawBlob.name || `screenshot_${nowStr}.png`, { type: rawBlob.type || 'image/png' });
+
+        if (isDevOpsOpen && (!target || !target.closest('.email-composer'))) {
+            addDevOpsAttachment(file);
+            showToast('📷 Screenshot attached to work item files', false);
+            e.preventDefault();
+        } else if (isTicketOpen && target && target.closest('.email-composer')) {
+            addEmailAttachment(file);
+            showToast('📷 Screenshot attached to outbound email', false);
+            e.preventDefault();
         }
     });
 
@@ -5617,7 +5927,7 @@ socket.on('ticket_updated', (data) => {
             .then(res => res.ok ? res.json() : null)
             .then(d => {
                 if (d && d.messages) {
-                    renderThread(d.messages);
+                    renderThread(d.messages, d.default_reply_message_id);
                     populateEmailTicketChips(d.messages);
                 }
             })
@@ -5632,7 +5942,7 @@ socket.on('email_sent', (data) => {
             .then(res => res.ok ? res.json() : null)
             .then(d => {
                 if (d && d.messages) {
-                    renderThread(d.messages);
+                    renderThread(d.messages, d.default_reply_message_id);
                     populateEmailTicketChips(d.messages);
                 }
             })

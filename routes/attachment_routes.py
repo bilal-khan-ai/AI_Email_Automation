@@ -141,12 +141,21 @@ def view_attachment():
         if if_none_match and if_none_match.strip() == etag:
             return '', 304
 
-        # Download attachment directly from Microsoft Graph API
-        attachment_data = graph_connector.get_attachment_sync(
-            user_email=user_email,
-            message_id=message_id,
-            attachment_id=attachment_id
-        )
+        attachment_data = None
+        if str(message_id).startswith('sent_') or str(attachment_id).startswith('att_sent_'):
+            local_name = secure_filename(filename or '')
+            local_path = os.path.join(INLINE_UPLOAD_FOLDER, local_name) if local_name else ''
+            if local_path and os.path.isfile(local_path):
+                with open(local_path, 'rb') as f:
+                    attachment_data = f.read()
+
+        if attachment_data is None:
+            # Download attachment directly from Microsoft Graph API
+            attachment_data = graph_connector.get_attachment_sync(
+                user_email=user_email,
+                message_id=message_id,
+                attachment_id=attachment_id
+            )
 
         if not attachment_data:
             logger.error(f"Failed to download attachment data | User: {user_email} | Msg: {message_id[:15]}... | Att: {attachment_id[:15]}...")
