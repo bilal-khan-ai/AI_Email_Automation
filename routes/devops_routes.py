@@ -15,7 +15,9 @@ Azure DevOps integration HTTP routes:
 import os
 import re
 import base64
+import hashlib
 import logging
+from bs4 import BeautifulSoup
 from werkzeug.utils import secure_filename
 from flask import Blueprint, jsonify, request, session
 
@@ -112,41 +114,68 @@ def get_devops_metadata_for_project(project_name):
 
 def sync_inline_images_to_devops(html_content: str, project: str) -> tuple:
     """
-    Extract any local inline images (/api/inline_image/<filename>) in HTML content,
-    upload them to Azure DevOps attachment store, replace their src attributes with
-    the official Azure DevOps attachment URLs, and return the modified HTML and list
-    of uploaded attachment URLs for work item relation linking.
+    Extract any local inline images (/api/inline_image/<filename>) or embedded
+    base64 data-URI images in HTML content, upload them to Azure DevOps attachment
+    store, replace their src attributes with the official Azure DevOps attachment
+    URLs, and return the modified HTML and list of uploaded attachment URLs.
     """
-    if not html_content or '/api/inline_image/' not in html_content:
+    if not html_content or ('/api/inline_image/' not in html_content and 'data:image/' not in html_content):
         return html_content, []
 
-    pattern = re.compile(r'/api/inline_image/([a-zA-Z0-9_\-\.]+)')
-    matches = pattern.findall(html_content)
-    if not matches:
-        return html_content, []
-
+    soup = BeautifulSoup(html_content, 'html.parser')
+    inline_root = os.path.realpath(INLINE_UPLOAD_FOLDER)
     uploaded_urls = []
     replacement_map = {}
 
-    for stored_filename in set(matches):
-        filepath = os.path.join(INLINE_UPLOAD_FOLDER, stored_filename)
-        if os.path.exists(filepath):
-            try:
-                with open(filepath, 'rb') as f:
-                    file_bytes = f.read()
-                upload_res = devops_connector.upload_attachment(project, file_bytes, stored_filename)
-                if upload_res and upload_res.get('url'):
-                    ado_url = upload_res['url']
-                    replacement_map[f"/api/inline_image/{stored_filename}"] = ado_url
-                    uploaded_urls.append(ado_url)
-            except Exception as ex:
-                logger.error(f"Error promoting inline image {stored_filename} to DevOps: {ex}")
+    for img in soup.find_all('img'):
+        src = (img.get('src') or '').strip()
+        if not src:
+            continue
 
-    modified_html = html_content
-    for local_url, ado_url in replacement_map.items():
-        modified_html = modified_html.replace(local_url, ado_url)
+        if src in replacement_map:
+            img['src'] = replacement_map[src]
+            continue
 
-    return modified_html, uploaded_urls
+        if '/api/inline_image/' in src:
+            raw_name = src.split('/api/inline_image/')[-1].split('?')[0].split('#')[0]
+            stored_filename = secure_filename(raw_name)
+            if not stored_filename:
+                continue
+            filepath = os.path.realpath(os.path.join(inline_root, stored_filename))
+            if not (filepath == inline_root or filepath.startswith(inline_root + os.sep)):
+                logger.warning(f"Blocked invalid DevOps inline image path traversal: {raw_name}")
+                continue
+            if os.path.isfile(filepath):
+                try:
+                    with open(filepath, 'rb') as f:
+                        file_bytes = f.read()
+                    upload_res = devops_connector.upload_attachment(project, file_bytes, stored_filename)
+                    if upload_res and upload_res.get('url'):
+                        ado_url = upload_res['url']
+                        replacement_map[src] = ado_url
+                        img['src'] = ado_url
+                        uploaded_urls.append(ado_url)
+                except Exception as ex:
+                    logger.error(f"Error promoting inline image {stored_filename} to DevOps: {ex}")
+        else:
+            b64_match = re.match(r'^data:(image/[a-zA-Z0-9\-\+\.]+)(?:;[^,]*)?;base64,(.+)$', src, re.DOTALL | re.IGNORECASE)
+            if b64_match:
+                ct = b64_match.group(1).lower()
+                ext = ct.split('/')[-1].replace('jpeg', 'jpg').split('+')[0]
+                try:
+                    raw_bytes = base64.b64decode(re.sub(r'\s+', '', b64_match.group(2)), validate=True)
+                    digest = hashlib.sha256(raw_bytes).hexdigest()[:16]
+                    filename = f"inline_{digest}.{ext}"
+                    upload_res = devops_connector.upload_attachment(project, raw_bytes, filename)
+                    if upload_res and upload_res.get('url'):
+                        ado_url = upload_res['url']
+                        replacement_map[src] = ado_url
+                        img['src'] = ado_url
+                        uploaded_urls.append(ado_url)
+                except Exception as ex:
+                    logger.error(f"Error uploading base64 inline image to DevOps: {ex}")
+
+    return str(soup), uploaded_urls
 
 
 @devops_bp.route('/api/devops/upload_attachment', methods=['POST'])

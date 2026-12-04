@@ -2111,7 +2111,7 @@ body.dark-mode .close-btn:hover {
 }
 
 .modal-left-panel {
-    flex: 1;
+    flex: 1 1 calc(50% - 1rem);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -2119,22 +2119,64 @@ body.dark-mode .close-btn:hover {
     min-width: 0;
     overflow-y: auto;
     padding-right: 0.5rem;
-    transition: flex 0.3s ease;
+    transition: flex-basis 0.28s ease, width 0.28s ease, min-width 0.28s ease;
+    position: relative;
+}
+
+.modal-left-panel.collapsed {
+    flex: 0 0 50px;
+    width: 50px;
+    min-width: 50px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--bg-primary);
+    border-radius: 8px;
+    align-items: center;
+    cursor: pointer;
+}
+
+.modal-left-panel.collapsed > :not(.left-panel-toggle-btn) {
+    display: none !important;
+}
+
+.left-panel-toggle-btn {
+    display: none;
+}
+
+.modal-left-panel.collapsed .left-panel-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    font-size: 1.5rem;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
 }
 
 .modal-right-panel {
+    flex: 0 0 50%;
     width: 50%;
     min-width: 400px;
     display: flex;
     flex-direction: column;
     gap: 1rem;
-    transition: all 0.3s ease;
+    transition: flex-basis 0.28s ease, width 0.28s ease, min-width 0.28s ease;
     position: relative;
     overflow-y: auto;
 }
 
+.modal-layout.composer-fullscreen .modal-right-panel {
+    flex: 0 0 calc(100% - 50px - 2rem);
+    width: calc(100% - 50px - 2rem);
+    min-width: 0;
+}
+
 /* Collapsed State for Right Panel */
 .modal-right-panel.collapsed {
+    flex: 0 0 50px;
     width: 50px;
     min-width: 50px;
     padding: 0;
@@ -2381,10 +2423,17 @@ body.dark-mode .attachment-tile:hover {
     position: relative;
 }
 
-.header-collapse-btn {
+.composer-header-actions {
     position: absolute;
     top: 0.5rem;
     right: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.header-collapse-btn {
+    position: static;
     background: transparent;
     border: 1px solid var(--border-color);
     border-radius: 4px;
@@ -2392,6 +2441,15 @@ body.dark-mode .attachment-tile:hover {
     font-size: 0.8rem;
     cursor: pointer;
     color: var(--text-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+}
+
+.header-collapse-btn:hover {
+    background: rgba(0, 120, 212, 0.1);
+    border-color: #0078d4;
 }
 
 .composer-field {
@@ -3828,13 +3886,11 @@ body.dark-mode .modal-action-select:focus {
 
 /* Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Modal Header Action Buttons Styles - end */
 
-/* ==========================================================================
-   Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Tiptap v2 Editor Styles - start
-   ========================================================================== */
-.tiptap-wrapper {
+/* RoosterJS Rich Text Editor & Outlook Ribbon Styles */
+.rich-editor-wrapper {
     border: 1.5px solid var(--border-color);
     border-radius: 8px;
-    overflow: hidden;
+    overflow: visible;
     background: var(--input-bg);
     margin-top: 0.75rem;
     transition: border-color 0.2s ease;
@@ -3844,44 +3900,131 @@ body.dark-mode .modal-action-select:focus {
     flex-direction: column !important;
 }
 
-.tiptap-wrapper:focus-within {
+.rich-editor-wrapper:focus-within {
     border-color: #0078d4;
     box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.15);
 }
 
-.tiptap-toolbar {
+.outlook-ribbon {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-primary);
+    border-bottom: 1px solid var(--border-color);
+    border-top-left-radius: 7px;
+    border-top-right-radius: 7px;
+    flex-shrink: 0;
+    user-select: none;
+}
+
+.ribbon-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 0.15rem;
+    padding: 0.3rem 0.45rem 0.2rem;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.ribbon-row:last-child {
+    border-bottom: none;
+}
+
+.ribbon-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.4rem 0.1rem 0.25rem;
+    border-right: 1px solid var(--border-color);
+}
+
+.ribbon-group:last-child {
+    border-right: none;
+}
+
+.ribbon-group-context {
+    background: rgba(0, 120, 212, 0.07);
+    border-radius: 6px;
+    border-right: none;
+    padding: 0.1rem 0.4rem;
+}
+
+body.dark-mode .ribbon-group-context {
+    background: rgba(56, 189, 248, 0.1);
+}
+
+.ribbon-controls {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.4rem 0.6rem;
-    background: var(--bg-primary);
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
+    gap: 0.18rem;
+}
+
+.ribbon-group-label {
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    margin-top: 0.18rem;
+    line-height: 1;
+}
+
+.ribbon-select {
+    height: 26px;
+    padding: 0 0.35rem;
+    font-size: 0.76rem;
+    color: var(--text-primary);
+    background: var(--input-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    outline: none;
+    cursor: pointer;
+}
+
+.ribbon-select:focus {
+    border-color: #0078d4;
+}
+
+.ribbon-select-font {
+    max-width: 110px;
+}
+
+.ribbon-select-size {
+    width: 62px;
+}
+
+.ribbon-select-heading {
+    width: 96px;
 }
 
 .toolbar-btn {
     background: transparent;
     border: 1px solid transparent;
     border-radius: 5px;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.85rem;
+    padding: 0.2rem 0.42rem;
+    font-size: 0.82rem;
     color: var(--text-primary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 28px;
-    height: 28px;
+    min-width: 26px;
+    height: 26px;
     transition: all 0.15s ease;
 }
 
-.toolbar-btn:hover {
+.toolbar-btn:hover:not(:disabled) {
     background: rgba(0, 0, 0, 0.06);
     border-color: var(--border-color);
 }
 
-body.dark-mode .toolbar-btn:hover {
+.toolbar-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+body.dark-mode .toolbar-btn:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.1);
 }
 
@@ -3891,14 +4034,164 @@ body.dark-mode .toolbar-btn:hover {
     border-color: #0078d4;
 }
 
+.toolbar-color-btn {
+    flex-direction: column;
+    gap: 1px;
+    padding: 0.15rem 0.4rem;
+}
+
+.color-btn-glyph {
+    font-weight: 700;
+    font-size: 0.8rem;
+    line-height: 1;
+}
+
+.color-btn-bar {
+    width: 14px;
+    height: 3px;
+    border-radius: 1px;
+    display: block;
+}
+
+.toolbar-cell-shade {
+    position: relative;
+    margin: 0;
+}
+
+.ribbon-cell-color-input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+}
+
+.ribbon-popover-anchor {
+    position: relative;
+    display: inline-flex;
+}
+
+.ribbon-popover {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 3500;
+    min-width: 204px;
+    padding: 0.55rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(8px);
+}
+
+.table-picker-popover {
+    min-width: 172px;
+}
+
+.ribbon-popover-title {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: 0.4rem;
+}
+
+.color-swatch-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+}
+
+.color-swatch-btn {
+    width: 19px;
+    height: 19px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    border-radius: 3px;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.color-swatch-btn:hover {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 2px #0078d4;
+    z-index: 1;
+}
+
+.ribbon-popover-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.5rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--border-color);
+    gap: 0.4rem;
+}
+
+.custom-color-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    color: var(--text-primary);
+    cursor: pointer;
+    margin: 0;
+}
+
+.ribbon-color-input {
+    width: 22px;
+    height: 20px;
+    border: none;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.ribbon-reset-btn {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 0.15rem 0.45rem;
+    font-size: 0.72rem;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.ribbon-reset-btn:hover {
+    background: rgba(0, 120, 212, 0.1);
+    border-color: #0078d4;
+}
+
+.table-grid-selector {
+    display: grid;
+    grid-template-columns: repeat(6, 20px);
+    gap: 3px;
+}
+
+.table-grid-cell {
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--border-color);
+    background: var(--input-bg);
+    border-radius: 2px;
+    padding: 0;
+    cursor: pointer;
+}
+
+.table-grid-cell.is-highlighted {
+    background: rgba(0, 120, 212, 0.25);
+    border-color: #0078d4;
+}
+
 .toolbar-divider {
     width: 1px;
     height: 18px;
     background: var(--border-color);
-    margin: 0 0.25rem;
+    margin: 0 0.2rem;
 }
 
-.tiptap-editor-element {
+.rich-editor-surface {
     padding: 0;
     flex: 1 1 auto !important;
     min-height: 160px !important;
@@ -3909,31 +4202,39 @@ body.dark-mode .toolbar-btn:hover {
     line-height: 1.5;
     outline: none;
     cursor: text;
+    border-bottom-left-radius: 7px;
+    border-bottom-right-radius: 7px;
 }
 
-.tiptap-editor-element .ProseMirror,
-.tiptap-prosemirror-content {
-    min-height: 180px;
-    height: 100%;
-    padding: 0.75rem 1rem;
-    outline: none;
-    cursor: text;
+.rooster-editor-canvas {
+    padding: 0.75rem 1rem !important;
+    min-height: 160px;
     box-sizing: border-box;
+    outline: none;
+    background-color: var(--input-bg) !important;
+    color: var(--text-primary) !important;
 }
 
-.tiptap-editor-element .ProseMirror:focus {
+.rooster-editor-canvas.is-readonly {
+    opacity: 0.78;
+    cursor: not-allowed;
+}
+
+.rooster-editor-canvas:focus {
     outline: none;
 }
 
-.tiptap-editor-element p {
-    margin-bottom: 0.5rem;
+.rich-editor-surface p,
+.rich-editor-surface div {
+    margin-bottom: 0.35rem;
 }
 
-.tiptap-editor-element p:last-child {
+.rich-editor-surface p:last-child,
+.rich-editor-surface div:last-child {
     margin-bottom: 0;
 }
 
-.tiptap-editor-element img {
+.rich-editor-surface img {
     max-width: 100%;
     height: auto;
     border-radius: 6px;
@@ -3942,7 +4243,7 @@ body.dark-mode .toolbar-btn:hover {
     cursor: pointer;
 }
 
-.tiptap-editor-element blockquote {
+.rich-editor-surface blockquote {
     border-left: 3px solid #0078d4;
     padding-left: 0.75rem;
     margin: 0.5rem 0;
@@ -3950,18 +4251,76 @@ body.dark-mode .toolbar-btn:hover {
     font-style: italic;
 }
 
-.tiptap-editor-element ul,
-.tiptap-editor-element ol {
-    padding-left: 1.25rem;
+.rich-editor-surface ul,
+.rich-editor-surface ol {
+    padding-left: 1.35rem;
     margin-bottom: 0.5rem;
 }
 
-.tiptap-editor-element a {
+.rich-editor-surface a {
     color: #0078d4;
     text-decoration: underline;
 }
 
-/* Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Tiptap v2 Editor Styles - end */
+.rich-editor-surface pre {
+    background: #f4f6f8;
+    color: #1e293b;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0.65rem 0.85rem;
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 0.84rem;
+    white-space: pre-wrap;
+    margin: 0.5rem 0;
+}
+
+body.dark-mode .rich-editor-surface pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-color: #334155;
+}
+
+.rich-editor-surface code {
+    font-family: Consolas, Monaco, 'Courier New', monospace;
+    font-size: 0.86em;
+    background: rgba(148, 163, 184, 0.18);
+    padding: 0.1rem 0.3rem;
+    border-radius: 4px;
+}
+
+.rich-editor-surface pre code {
+    background: transparent;
+    padding: 0;
+}
+
+.rich-editor-surface hr {
+    border: none;
+    border-top: 2px solid #94a3b8;
+    margin: 0.75rem 0;
+}
+
+body.dark-mode .rich-editor-surface hr {
+    border-top-color: #64748b;
+}
+
+.rich-editor-surface table {
+    border-collapse: collapse;
+    width: 100%;
+    margin: 0.5rem 0;
+}
+
+.rich-editor-surface th,
+.rich-editor-surface td {
+    border: 1px solid var(--border-color);
+    padding: 0.4rem 0.6rem;
+    min-width: 48px;
+    vertical-align: top;
+}
+
+.rich-editor-surface th {
+    background: rgba(0, 120, 212, 0.1);
+    font-weight: 600;
+}
 
 /* ==========================================================================
    Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Email Chain UI/UX Overhaul Styles - start
@@ -4467,9 +4826,9 @@ body.dark-mode .devops-tile-card:hover {
 }
 
 /* Floating Inline Image Resize Toolbar */
-.tiptap-image-toolbar {
-    position: absolute;
-    z-index: 1050;
+.editor-image-toolbar {
+    position: fixed;
+    z-index: 3500;
     display: flex;
     align-items: center;
     gap: 0.35rem;
@@ -4484,20 +4843,20 @@ body.dark-mode .devops-tile-card:hover {
     pointer-events: auto;
 }
 
-.tiptap-img-btn-group {
+.editor-img-btn-group {
     display: flex;
     align-items: center;
     gap: 0.2rem;
 }
 
-.tiptap-img-label {
+.editor-img-label {
     font-size: 0.72rem;
     font-weight: 600;
     color: var(--text-secondary);
     margin-right: 0.15rem;
 }
 
-.tiptap-img-btn {
+.editor-img-btn {
     background: transparent;
     border: 1px solid transparent;
     border-radius: 12px;
@@ -4512,41 +4871,39 @@ body.dark-mode .devops-tile-card:hover {
     justify-content: center;
 }
 
-.tiptap-img-btn:hover {
+.editor-img-btn:hover {
     background: var(--border-color);
 }
 
-.tiptap-img-btn.active {
+.editor-img-btn.active {
     background: #2d6a4f;
     color: white;
 }
 
-body.dark-mode .tiptap-img-btn.active {
+body.dark-mode .editor-img-btn.active {
     background: #4ade80;
     color: #0d1117;
 }
 
-.tiptap-img-divider {
+.editor-img-divider {
     width: 1px;
     height: 16px;
     background: var(--border-color);
     margin: 0 0.15rem;
 }
 
-/* Selected Tiptap Image State */
-.tiptap-editor-element img.tiptap-image-active {
+.rich-editor-surface img.editor-image-active {
     outline: 2px solid #2d6a4f;
     outline-offset: 2px;
     box-shadow: 0 0 12px rgba(45, 106, 79, 0.3);
 }
 
-body.dark-mode .tiptap-editor-element img.tiptap-image-active {
+body.dark-mode .rich-editor-surface img.editor-image-active {
     outline-color: #4ade80;
     box-shadow: 0 0 12px rgba(74, 222, 128, 0.4);
 }
 
-/* Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Resizable Drawer and Vertical Editor Resize - start */
-.tiptap-editor-element {
+.rich-editor-surface {
     resize: vertical !important;
     overflow-y: auto !important;
 }

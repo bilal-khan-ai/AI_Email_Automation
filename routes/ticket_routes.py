@@ -11,7 +11,9 @@ Ticket lifecycle HTTP routes:
 - Synchronous AI draft regeneration (/api/regenerate_ai_sync)
 """
 
+import os
 import re
+import html
 import uuid
 import base64
 import logging
@@ -27,7 +29,7 @@ from config import Config
 from dashboard_context import (
     sql_logger, graph_connector, user_locks, normalize_legacy_status,
     calculate_stats, get_ai_agent, get_experience_db, get_documentation_db,
-    get_socketio, extract_inline_images
+    get_socketio, extract_inline_images, SENT_ATTACHMENT_CACHE_FOLDER
 )
 from services.connectors.graph_connector import ParentMessageNotFoundError
 
@@ -545,16 +547,29 @@ def send_to_customer():
 
         # Parse regular uploaded attachments
         attachments = []
-        attachment_count = int(request.form.get('attachment_count', 0))
+        try:
+            attachment_count = int(request.form.get('attachment_count', 0))
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Invalid attachment_count'}), 400
+
+        if attachment_count < 0 or attachment_count > 50:
+            return jsonify({'error': 'Attachment count out of allowed range (0-50)'}), 400
 
         for i in range(attachment_count):
             file = request.files.get(f'attachment_{i}')
             if file and file.filename:
+                safe_name = secure_filename(file.filename) or f'attachment_{i}'
+                raw_bytes = file.read()
                 attachments.append({
-                    'name': secure_filename(file.filename),
-                    'content': base64.b64encode(file.read()).decode('utf-8'),
-                    'content_type': file.content_type or 'application/octet-stream'
+                    'name': safe_name,
+                    'content': base64.b64encode(raw_bytes).decode('utf-8'),
+                    'content_type': file.content_type or 'application/octet-stream',
+                    '_raw_bytes': raw_bytes
                 })
+
+        # Snapshot clean editor HTML before cid: rewriting and TEST_MODE footer injection
+        # so tickets.ai_draft reloads without broken cid: images or debug banners.
+        clean_draft_html = ai_response
 
         # Parse and extract copy-pasted inline images
         ai_response, inline_imgs = extract_inline_images(ai_response)
@@ -588,9 +603,9 @@ def send_to_customer():
 
         if Config.TEST_MODE:
             intended_msg = f"<hr><p style='color: #666; font-size: 0.8em;'><b>[TEST MODE]</b><br>"
-            intended_msg += f"<b>Intended To:</b> {send_to}<br>"
-            if cc: intended_msg += f"<b>Intended CC:</b> {cc}<br>"
-            if bcc: intended_msg += f"<b>Intended BCC:</b> {bcc}<br>"
+            intended_msg += f"<b>Intended To:</b> {html.escape(send_to or '')}<br>"
+            if cc: intended_msg += f"<b>Intended CC:</b> {html.escape(cc)}<br>"
+            if bcc: intended_msg += f"<b>Intended BCC:</b> {html.escape(bcc)}<br>"
             intended_msg += "</p>"
             ai_response += intended_msg
 
@@ -659,7 +674,7 @@ def send_to_customer():
 
         actor_username = session.get('user', {}).get('username', 'system')
         update_payload = {
-            'ai_draft': ai_response,
+            'ai_draft': clean_draft_html,
             'last_updated': datetime.now(timezone.utc).isoformat(),
             'assigned_to': actor_username
         }
@@ -672,14 +687,27 @@ def send_to_customer():
         soup_text = BeautifulSoup(ai_response, 'html.parser').get_text()
         
         formatted_attachments = []
+        cache_root = os.path.realpath(SENT_ATTACHMENT_CACHE_FOLDER)
         for idx, att in enumerate(attachments):
+            att_id = f"att_sent_{uuid.uuid4().hex[:12]}"
+            att_name = att.get('name') or f'attachment_{idx}'
+            is_inline = bool(att.get('is_inline') or att.get('content_id') or att.get('cid'))
+            if not is_inline and att.get('_raw_bytes') is not None:
+                cache_name = secure_filename(f"{att_id}_{att_name}")
+                cache_path = os.path.realpath(os.path.join(cache_root, cache_name)) if cache_name else ''
+                if cache_path and cache_path.startswith(cache_root + os.sep):
+                    try:
+                        with open(cache_path, 'wb') as cf:
+                            cf.write(att['_raw_bytes'])
+                    except Exception as cache_err:
+                        logger.warning(f"Failed to cache sent attachment {att_name}: {cache_err}")
             formatted_attachments.append({
-                'id': f"att_sent_{uuid.uuid4().hex[:12]}",
-                'name': att.get('name'),
+                'id': att_id,
+                'name': att_name,
                 'size': len(att.get('content', '')) * 3 // 4,
                 'content_type': att.get('content_type') or att.get('contentType') or 'application/octet-stream',
                 'content_id': att.get('content_id') or att.get('cid') or att.get('contentId'),
-                'is_inline': bool(att.get('is_inline') or att.get('content_id') or att.get('cid'))
+                'is_inline': is_inline
             })
 
         sent_msg = {

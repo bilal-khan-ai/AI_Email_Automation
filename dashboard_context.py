@@ -26,13 +26,16 @@ logger = logging.getLogger(__name__)
 # ----------------------------------------------------------------------------
 # Infrastructure Singletons & Paths
 # ----------------------------------------------------------------------------
-DATA_DIR = "data"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
 
-UPLOAD_FOLDER = 'uploads'
+UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
-INLINE_UPLOAD_FOLDER = os.path.join(UPLOAD_FOLDER, 'inline')
+INLINE_UPLOAD_FOLDER = os.path.join(UPLOAD_FOLDER, "inline")
 os.makedirs(INLINE_UPLOAD_FOLDER, exist_ok=True)
+SENT_ATTACHMENT_CACHE_FOLDER = os.path.join(UPLOAD_FOLDER, "sent_cache")
+os.makedirs(SENT_ATTACHMENT_CACHE_FOLDER, exist_ok=True)
 
 ATTACHMENT_HASH_MAP: Dict[str, str] = {}
 connected_users: Dict[str, Any] = {}
@@ -191,7 +194,9 @@ def extract_inline_images(html_content: str) -> tuple:
         return html_content, []
 
     from bs4 import BeautifulSoup
+    from werkzeug.utils import secure_filename
     import hashlib
+    import mimetypes
     import re
     import uuid
     import base64
@@ -199,6 +204,17 @@ def extract_inline_images(html_content: str) -> tuple:
     soup = BeautifulSoup(html_content, 'html.parser')
     inline_attachments = []
     img_tags = soup.find_all('img')
+    inline_root = os.path.realpath(INLINE_UPLOAD_FOLDER)
+    mime_map = {
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'gif': 'image/gif',
+        'webp': 'image/webp',
+        'bmp': 'image/bmp',
+        'svg': 'image/svg+xml',
+        'ico': 'image/x-icon',
+    }
 
     for idx, img in enumerate(img_tags):
         src = (img.get('src') or '').strip()
@@ -214,11 +230,11 @@ def extract_inline_images(html_content: str) -> tuple:
                 ext = 'svg'
 
             try:
-                raw_bytes = base64.b64decode(base64_data)
+                raw_bytes = base64.b64decode(base64_data, validate=True)
                 content_hash = hashlib.sha256(raw_bytes).hexdigest()
                 filename = f"{content_hash}.{ext}"
-                filepath = os.path.join(INLINE_UPLOAD_FOLDER, filename)
-                if not os.path.exists(filepath):
+                filepath = os.path.realpath(os.path.join(inline_root, filename))
+                if (filepath == inline_root or filepath.startswith(inline_root + os.sep)) and not os.path.exists(filepath):
                     with open(filepath, 'wb') as f:
                         f.write(raw_bytes)
                 cid = f"inline_img_{content_hash[:12]}"
@@ -236,15 +252,22 @@ def extract_inline_images(html_content: str) -> tuple:
                 'is_inline': True
             })
         elif '/api/inline_image/' in src:
-            stored_filename = src.split('/api/inline_image/')[-1].split('?')[0].split('#')[0]
-            filepath = os.path.join(INLINE_UPLOAD_FOLDER, stored_filename)
-            if os.path.exists(filepath):
+            raw_name = src.split('/api/inline_image/')[-1].split('?')[0].split('#')[0]
+            stored_filename = secure_filename(raw_name)
+            if not stored_filename:
+                logger.warning(f"Blocked invalid inline image reference: {src}")
+                continue
+            filepath = os.path.realpath(os.path.join(inline_root, stored_filename))
+            if not (filepath == inline_root or filepath.startswith(inline_root + os.sep)):
+                logger.warning(f"Blocked inline image path traversal attempt: {raw_name}")
+                continue
+            if os.path.isfile(filepath):
                 try:
                     with open(filepath, 'rb') as f:
                         raw_bytes = f.read()
                     base64_data = base64.b64encode(raw_bytes).decode('utf-8')
                     ext = stored_filename.rsplit('.', 1)[-1].lower() if '.' in stored_filename else 'png'
-                    content_type = f"image/{ext.replace('jpg', 'jpeg')}"
+                    content_type = mime_map.get(ext) or mimetypes.guess_type(stored_filename)[0] or 'image/png'
                     cid = f"inline_img_{uuid.uuid4().hex[:12]}"
 
                     img['src'] = f"cid:{cid}"
@@ -342,6 +365,7 @@ __all__ = [
     'DATA_DIR',
     'UPLOAD_FOLDER',
     'INLINE_UPLOAD_FOLDER',
+    'SENT_ATTACHMENT_CACHE_FOLDER',
     'ATTACHMENT_HASH_MAP',
     'connected_users',
     'user_locks',

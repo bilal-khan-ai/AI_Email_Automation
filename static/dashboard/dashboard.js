@@ -6,17 +6,20 @@ let customFromDate = null;
 let customToDate = null;
 let currentTicketRow = null;
 let currentTicketIdStr = null;
-// Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Declare Tiptap editor and DevOps state - start
-let tiptapEditor = null;
+let replyEditor = null;
 let cachedDevOpsMeta = null;
-// Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Declare Tiptap editor and DevOps state - end
-let attachedFiles = [];
+let pendingReplyDraftHtml = null;
+let pendingReplyEditable = true;
+let pendingDevOpsDescHtml = null;
+let pendingDevOpsReproHtml = null;
+let activeEditorWrapper = null;
 let currentAssignmentFilter = null;
 let currentCoworkerFilter = null;
 let currentCustomerFilter = null;
 let currentSortMode = 'default';
 let isTicketLocked = false;
 let isRightPanelCollapsed = false;
+let isComposerFullscreen = false;
 let selectedReplyMessageId = null;
 let defaultReplyMessageId = null;
 let currentTicketStatus = null; // Added this as it was used but not declared globally in the snippet (or was it?)
@@ -503,6 +506,10 @@ function cleanMessageBody(text) {
 
 function toggleRightPanel() {
     const panel = document.getElementById('rightPanel');
+    if (!panel) return;
+    if (isComposerFullscreen && !isRightPanelCollapsed) {
+        toggleComposerFullscreen(false);
+    }
     isRightPanelCollapsed = !isRightPanelCollapsed;
 
     if (isRightPanelCollapsed) {
@@ -512,31 +519,47 @@ function toggleRightPanel() {
     }
 }
 
-function updateAttachedFilesList() {
-    const container = document.getElementById('attachedFiles');
-    const fileCount = document.getElementById('fileCount');
+/**
+ * Toggle fullscreen reply composer by sliding the left ticket/thread panel collapsed.
+ *
+ * @param {boolean|null} forceState - Optional explicit state; toggles when null
+ */
+function toggleComposerFullscreen(forceState = null) {
+    const leftPanel = document.getElementById('leftPanel');
+    const rightPanel = document.getElementById('rightPanel');
+    const layout = document.getElementById('ticketModalLayout');
+    const btn = document.getElementById('btnComposerFullscreen');
+    if (!leftPanel || !layout) return;
 
-    if (!container || !fileCount) return;
+    isComposerFullscreen = forceState !== null ? Boolean(forceState) : !isComposerFullscreen;
 
-    if (attachedFiles.length === 0) {
-        container.innerHTML = '';
-        fileCount.textContent = 'No files selected';
-        return;
+    if (isComposerFullscreen) {
+        if (rightPanel && isRightPanelCollapsed) {
+            isRightPanelCollapsed = false;
+            rightPanel.classList.remove('collapsed');
+        }
+        leftPanel.classList.add('collapsed');
+        layout.classList.add('composer-fullscreen');
+        if (btn) {
+            btn.title = 'Exit Fullscreen Reply Composer';
+            btn.innerHTML = '<i class="fa fa-compress"></i>';
+        }
+    } else {
+        leftPanel.classList.remove('collapsed');
+        layout.classList.remove('composer-fullscreen');
+        if (btn) {
+            btn.title = 'Fullscreen Reply Composer';
+            btn.innerHTML = '<i class="fa fa-expand"></i>';
+        }
     }
-
-    fileCount.textContent = `${attachedFiles.length} file(s) selected`;
-
-    container.innerHTML = attachedFiles.map((file, index) => `
-        <div class="attached-file">
-            <span>📄 ${file.name}</span>
-            <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
-        </div>
-    `).join('');
 }
 
-function removeAttachment(index) {
-    attachedFiles.splice(index, 1);
-    updateAttachedFilesList();
+function updateAttachedFilesList() {
+    // Legacy attachment container retired; outbound files are managed via emailPendingAttachments.
+}
+
+function removeAttachment() {
+    // Legacy attachment handler retired.
 }
 
 async function loadTickets() {
@@ -1752,9 +1775,11 @@ async function openTicket(ticketId, rowNumber) {
     currentTicketStatus = normalizeStatus(ticket.status);
 
     initializeEditor();
-    attachedFiles = [];
-    updateAttachedFilesList();
+    resetInlineUploadsForTicket();
+    closeDevOpsCreateDrawer();
+    clearEmailPendingAttachments();
 
+    toggleComposerFullscreen(false);
     const rightPanel = document.getElementById('rightPanel');
     if (rightPanel) {
         isRightPanelCollapsed = true;
@@ -1828,31 +1853,24 @@ async function openTicket(ticketId, rowNumber) {
 
     document.body.classList.add('modal-open');
 
-    // Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Populate Tiptap editor and load DevOps items - start
-    if (!tiptapEditor && typeof initTiptapEditor === 'function') {
-        initTiptapEditor();
+    pendingReplyDraftHtml = ticket.ai_draft ? sanitizeRichEditorHtml(ticket.ai_draft) : '';
+    pendingReplyEditable = !ticket.locked_by;
+
+    if (!replyEditor && typeof initRichEditors === 'function' && window.RoosterModules) {
+        initRichEditors();
     }
-    if (tiptapEditor) {
-        if (ticket.ai_draft) {
-            const sanitizedDraft = DOMPurify.sanitize(ticket.ai_draft, {
-                ADD_TAGS: ['p', 'br', 'strong', 'em', 'u', 's', 'a', 'ul', 'ol', 'li', 'blockquote', 'img'],
-                ADD_ATTR: ['src', 'alt', 'title', 'href', 'target', 'data-cid', 'class']
-            });
-            tiptapEditor.commands.setContent(sanitizedDraft);
-        } else {
-            tiptapEditor.commands.setContent('');
-        }
+    if (replyEditor) {
+        replyEditor.commands.setContent(pendingReplyDraftHtml);
+        pendingReplyDraftHtml = null;
     }
 
     // Reset email outbound attachments
-    emailPendingAttachments = [];
-    renderEmailAttachmentPreviews();
+    clearEmailPendingAttachments();
 
     // Load linked Azure DevOps work items for this ticket
     const devopsMenu = document.getElementById('devopsDropdownMenu');
     if (devopsMenu) devopsMenu.classList.add('d-none');
     loadLinkedDevOpsItems(ticketId);
-    // Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Populate Tiptap editor and load DevOps items - end
     loadMergeSuggestions(ticketId);
 
     const statusSelect = document.getElementById('modal-status');
@@ -1873,7 +1891,7 @@ async function openTicket(ticketId, rowNumber) {
             lockStatus.title = `Locked by ${lockUser}`;
             lockStatus.classList.add('active');
         }
-        if (tiptapEditor) tiptapEditor.setEditable(false);
+        if (replyEditor) replyEditor.setEditable(false);
         if (btnSave) btnSave.disabled = true;
         if (btnSend) btnSend.disabled = true;
         if (statusSelect) statusSelect.disabled = true;
@@ -1888,7 +1906,7 @@ async function openTicket(ticketId, rowNumber) {
         if (lockStatus) {
             lockStatus.classList.remove('active');
         }
-        if (tiptapEditor) tiptapEditor.setEditable(true);
+        if (replyEditor) replyEditor.setEditable(true);
         if (btnSave) btnSave.disabled = false;
         if (btnSend) btnSend.disabled = false;
         if (statusSelect) statusSelect.disabled = false;
@@ -2044,10 +2062,13 @@ async function changeTicketStatus() {
 }
 
 function escapeHtml(text) {
-    if (!text) return "";
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
+    if (text === null || text === undefined) return "";
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
 }
 
 // Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Fix CID image replacement regex and content_type suffix - start
@@ -2371,8 +2392,8 @@ function selectReplyTargetMessage(messageId) {
         }
     }
 
-    if (tiptapEditor && !isTicketLocked) {
-        tiptapEditor.commands.focus();
+    if (replyEditor && !isTicketLocked) {
+        replyEditor.commands.focus();
     }
 }
 
@@ -2883,9 +2904,19 @@ function closeModal() {
         const modal = document.getElementById('ticketModal');
         if (modal) modal.classList.remove('active');
         document.body.classList.remove('modal-open');
+        closeDevOpsCreateDrawer();
+        clearEmailPendingAttachments();
+        resetInlineUploadsForTicket();
+        hideEditorImageToolbar();
+        if (replyEditor) {
+            replyEditor.commands.setContent('');
+        }
+        pendingReplyDraftHtml = null;
+        pendingReplyEditable = true;
+        selectedReplyMessageId = null;
+        defaultReplyMessageId = null;
         currentTicketRow = null;
         currentTicketIdStr = null;
-        // if (quillEditor) quillEditor.setText('');
     } catch (error) {
         console.error('Error in closeModal:', error);
         const modal = document.getElementById('ticketModal');
@@ -3960,10 +3991,21 @@ document.addEventListener('click', (e) => {
 });
 
 const pendingInlineUploadPromises = new Set();
+let inlineUploadEpoch = 0;
+
+function resetInlineUploadsForTicket() {
+    inlineUploadEpoch += 1;
+    pendingInlineUploadPromises.clear();
+}
 
 function trackInlineUpload(promise) {
+    const epoch = inlineUploadEpoch;
     pendingInlineUploadPromises.add(promise);
-    promise.finally(() => pendingInlineUploadPromises.delete(promise));
+    promise.finally(() => {
+        if (epoch === inlineUploadEpoch) {
+            pendingInlineUploadPromises.delete(promise);
+        }
+    });
     return promise;
 }
 
@@ -3981,38 +4023,118 @@ function readBlobAsDataUrl(blob) {
     });
 }
 
-function replaceEditorImageSrc(editorInstance, oldSrc, res) {
-    if (!editorInstance || editorInstance.isDestroyed || !editorInstance.view || !res || !res.url) return;
-    const { state, dispatch } = editorInstance.view;
-    let tr = state.tr;
-    let updated = false;
-    state.doc.descendants((node, pos) => {
-        if (node.type && node.type.name === 'image' && node.attrs && node.attrs.src === oldSrc) {
-            tr = tr.setNodeMarkup(pos, undefined, {
-                ...node.attrs,
-                src: res.url,
-                alt: res.name || node.attrs.alt || 'image',
-                title: res.cid || node.attrs.title || ''
-            });
-            updated = true;
-        }
+/**
+ * Sanitize rich email or DevOps HTML for safe loading into RoosterJS while
+ * preserving Outlook-compatible inline styles, tables, colors, highlights, and code blocks.
+ *
+ * @param {string} html - Raw HTML string from SQL draft or clipboard
+ * @returns {string} Sanitized HTML string
+ */
+function sanitizeRichEditorHtml(html) {
+    if (!html) return '';
+    if (typeof DOMPurify === 'undefined') {
+        return escapeHtml(html);
+    }
+    return DOMPurify.sanitize(html, {
+        ADD_TAGS: [
+            'p', 'br', 'div', 'span', 'strong', 'b', 'em', 'i', 'u', 's', 'strike',
+            'sub', 'sup', 'a', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'hr',
+            'mark', 'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+            'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'img'
+        ],
+        ADD_ATTR: [
+            'src', 'alt', 'title', 'href', 'target', 'data-cid', 'class', 'style',
+            'color', 'face', 'size', 'align', 'valign', 'bgcolor', 'border',
+            'cellpadding', 'cellspacing', 'width', 'height', 'colspan', 'rowspan'
+        ],
+        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|cid):|data:image\/(?:png|jpe?g|gif|webp|bmp|x-icon|vnd\.microsoft\.icon);base64,|blob:|\/[^/]|#)/i
     });
-    if (updated) {
-        dispatch(tr);
+}
+
+function walkContentModelGroup(group, visitors) {
+    if (!group || !Array.isArray(group.blocks)) return;
+    for (let bIdx = 0; bIdx < group.blocks.length; bIdx++) {
+        const block = group.blocks[bIdx];
+        if (!block) continue;
+        if (block.blockType === 'Paragraph' && Array.isArray(block.segments)) {
+            if (typeof visitors.onParagraph === 'function') {
+                visitors.onParagraph(block);
+            }
+            for (let sIdx = 0; sIdx < block.segments.length; sIdx++) {
+                const seg = block.segments[sIdx];
+                if (!seg) continue;
+                if (seg.segmentType === 'Image' && typeof visitors.onImage === 'function') {
+                    visitors.onImage(seg, block, sIdx);
+                } else if (seg.segmentType === 'General' && Array.isArray(seg.blocks)) {
+                    walkContentModelGroup(seg, visitors);
+                }
+            }
+        } else if (block.blockType === 'Table' && Array.isArray(block.rows)) {
+            if (typeof visitors.onTable === 'function') {
+                visitors.onTable(block);
+            }
+            block.rows.forEach(row => {
+                if (!row || !Array.isArray(row.cells)) return;
+                row.cells.forEach(cell => {
+                    if (typeof visitors.onCell === 'function') {
+                        visitors.onCell(cell);
+                    }
+                    walkContentModelGroup(cell, visitors);
+                });
+            });
+        } else if (Array.isArray(block.blocks)) {
+            walkContentModelGroup(block, visitors);
+        }
     }
 }
 
-async function insertPastedImageFile(editorInstance, blob) {
+function replaceEditorImageSrc(editorInstance, oldSrc, res) {
+    if (!editorInstance || !editorInstance.element || !res || !res.url) return;
+    let modelUpdated = false;
+    if (editorInstance.rooster && typeof editorInstance.rooster.formatContentModel === 'function') {
+        editorInstance.rooster.formatContentModel((model) => {
+            walkContentModelGroup(model, {
+                onImage: (seg) => {
+                    if (seg.src === oldSrc) {
+                        seg.src = res.url;
+                        seg.alt = res.name || seg.alt || 'image';
+                        seg.title = res.cid || seg.title || '';
+                        modelUpdated = true;
+                    }
+                }
+            });
+            return modelUpdated;
+        }, { changeSource: 'ReplaceImage' });
+    }
+
+    let domUpdated = false;
+    editorInstance.element.querySelectorAll('img').forEach(img => {
+        const attrSrc = img.getAttribute('src');
+        if (attrSrc === oldSrc || img.src === oldSrc) {
+            img.setAttribute('src', res.url);
+            img.setAttribute('alt', res.name || img.getAttribute('alt') || 'image');
+            img.setAttribute('title', res.cid || img.getAttribute('title') || '');
+            domUpdated = true;
+        }
+    });
+    if (domUpdated && !modelUpdated && editorInstance.rooster && typeof editorInstance.rooster.triggerContentChangedEvent === 'function') {
+        editorInstance.rooster.triggerContentChangedEvent('ReplaceImage');
+    }
+}
+
+async function insertPastedImageFile(editorInstance, blob, targetRange = null) {
     if (!editorInstance || !blob) return;
-    const fallbackName = blob.name || `pasted_image_${Date.now()}.png`;
-    const uploadFile = blob instanceof File && blob.name
+    const rawName = (blob.name || '').trim();
+    const isGenericName = !rawName || rawName === 'image.png' || rawName === 'blob';
+    const fallbackName = isGenericName ? `pasted_image_${Date.now()}.png` : rawName;
+    const uploadFile = blob instanceof File && !isGenericName
         ? blob
         : new File([blob], fallbackName, { type: blob.type || 'image/png' });
 
     let dataUrl = null;
     try {
         dataUrl = await readBlobAsDataUrl(uploadFile);
-        editorInstance.chain().focus().setImage({ src: dataUrl, alt: fallbackName }).run();
+        editorInstance.commands.insertImage(dataUrl, fallbackName, '', targetRange);
     } catch (readErr) {
         console.error('Failed to preview pasted image:', readErr);
     }
@@ -4022,14 +4144,16 @@ async function insertPastedImageFile(editorInstance, blob) {
         if (dataUrl) {
             replaceEditorImageSrc(editorInstance, dataUrl, res);
         } else {
-            editorInstance.chain().focus().setImage({
-                src: res.url,
-                alt: res.name || fallbackName,
-                title: res.cid || ''
-            }).run();
+            editorInstance.commands.insertImage(res.url, res.name || fallbackName, res.cid || '', targetRange);
         }
     } else if (!dataUrl) {
         showToast('Failed to attach pasted inline image.', true);
+    }
+}
+
+async function insertPastedImageFilesSequentially(editorInstance, files, initialRange = null) {
+    for (let i = 0; i < files.length; i++) {
+        await insertPastedImageFile(editorInstance, files[i], i === 0 ? initialRange : null);
     }
 }
 
@@ -4043,6 +4167,11 @@ function extractClipboardImageFiles(clipboardData) {
             if (item.type && item.type.indexOf('image') === 0) {
                 const file = item.getAsFile();
                 if (file) images.push(file);
+            } else if (item.kind === 'file') {
+                const file = item.getAsFile();
+                if (file && ((file.type && file.type.startsWith('image/')) || imageExtRegex.test(file.name || ''))) {
+                    images.push(file);
+                }
             }
         }
     }
@@ -4057,7 +4186,7 @@ function extractClipboardImageFiles(clipboardData) {
     return images;
 }
 
-async function convertHtmlImgSrcToInline(imgEl) {
+async function convertHtmlImgSrcToInline(imgEl, clipboardFiles = []) {
     const src = (imgEl.getAttribute('src') || '').trim();
     if (!src || src.includes('/api/inline_image/')) return;
 
@@ -4068,13 +4197,22 @@ async function convertHtmlImgSrcToInline(imgEl) {
             const blob = await resp.blob();
             const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').split('+')[0];
             file = new File([blob], `pasted_image_${Date.now()}.${ext}`, { type: blob.type || 'image/png' });
-        } else if (src.startsWith('blob:') || src.startsWith('/api/view_attachment') || src.startsWith(`${window.location.origin}/api/view_attachment`)) {
-            const resp = await fetch(src);
+        } else if (src.startsWith('blob:') || src.startsWith('/api/view_attachment') || src.startsWith('api/view_attachment') || src.startsWith(`${window.location.origin}/api/view_attachment`)) {
+            const fetchUrl = src.startsWith('api/view_attachment') ? `/${src}` : src;
+            const resp = await fetch(fetchUrl);
             if (!resp.ok) return;
             const blob = await resp.blob();
             if (!blob.type || !blob.type.startsWith('image/')) return;
             const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').split('+')[0];
             file = new File([blob], `inline_image_${Date.now()}.${ext}`, { type: blob.type });
+        } else if (src.startsWith('file:')) {
+            // Desktop Word/Outlook pastes put unreachable file:/// paths in HTML alongside a clipboard bitmap.
+            if (Array.isArray(clipboardFiles) && clipboardFiles.length > 0) {
+                file = clipboardFiles.shift();
+            } else {
+                imgEl.remove();
+                return;
+            }
         }
 
         if (file) {
@@ -4090,18 +4228,31 @@ async function convertHtmlImgSrcToInline(imgEl) {
     }
 }
 
-async function processAndInsertPastedHtml(editorInstance, htmlString) {
+function isMeaningfulMixedHtml(htmlString) {
+    if (!htmlString) return false;
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(htmlString, 'text/html');
+        const text = (doc.body ? doc.body.textContent : '').replace(/\u00a0/g, ' ').trim();
+        if (text.length > 0) return true;
+        return Boolean(doc.body && doc.body.querySelector('table, ul, ol, pre, blockquote, h1, h2, h3, h4, a'));
+    } catch (_) {
+        return false;
+    }
+}
+
+async function processAndInsertPastedHtml(editorInstance, htmlString, clipboardFiles = [], targetRange = null) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(htmlString, 'text/html');
     const imgs = Array.from(doc.querySelectorAll('img'));
-    await Promise.all(imgs.map(convertHtmlImgSrcToInline));
+    const availableClipboardFiles = Array.isArray(clipboardFiles) ? [...clipboardFiles] : [];
+    for (const imgEl of imgs) {
+        await convertHtmlImgSrcToInline(imgEl, availableClipboardFiles);
+    }
 
-    const cleanHtml = DOMPurify.sanitize(doc.body.innerHTML, {
-        ADD_TAGS: ['p', 'br', 'strong', 'em', 'u', 's', 'a', 'ul', 'ol', 'li', 'blockquote', 'img', 'div', 'span'],
-        ADD_ATTR: ['src', 'alt', 'title', 'href', 'target', 'class']
-    });
+    const cleanHtml = sanitizeRichEditorHtml(doc.body.innerHTML);
     if (cleanHtml && editorInstance) {
-        editorInstance.chain().focus().insertContent(cleanHtml).run();
+        editorInstance.commands.insertHTML(cleanHtml, targetRange);
     }
 }
 
@@ -4124,111 +4275,774 @@ async function uploadInlineImageFile(file) {
 
 let devopsDescEditor = null;
 let devopsReproEditor = null;
+const activeRichEditors = new Set();
+let richEditorThemeObserverInitialized = false;
 
-function setupTiptapEditorHelper(elementId, toolbarId, imageInputId, placeholder = '') {
-    const editorElem = document.getElementById(elementId);
-    if (!editorElem || !window.TiptapModules) return null;
+const OUTLOOK_TEXT_PALETTE = [
+    '#000000', '#434343', '#666666', '#999999', '#b7b7b7', '#cccccc', '#efefef', '#ffffff',
+    '#980000', '#ff0000', '#ff9900', '#ffff00', '#00ff00', '#00ffff', '#4a86e8', '#0000ff',
+    '#9900ff', '#ff00ff', '#e6b8af', '#f4cccc', '#fce5cd', '#fff2cc', '#d9ead3', '#d0e0e3',
+    '#c9daf8', '#cfe2f3', '#d9d2e9', '#ead1dc', '#cc4125', '#e06666', '#f6b26b', '#ffd966',
+    '#93c47d', '#76a5af', '#6d9eeb', '#6fa8dc', '#8e7cc3', '#c27ba0', '#0078d4', '#107c10'
+];
 
-    const { Editor, StarterKit, Image, Link, Underline } = window.TiptapModules;
-    const extensions = [
-        StarterKit.configure({
-            history: { depth: 50 }
-        }),
-        Image.configure({
-            inline: true,
-            allowBase64: true
-        }),
-        Link.configure({
-            openOnClick: false
-        }),
-        Underline
-    ];
+const OUTLOOK_HIGHLIGHT_PALETTE = [
+    '#fff176', '#a7f3d0', '#67e8f9', '#fbcfe8', '#bfdbfe',
+    '#fed7aa', '#fecaca', '#ddd6fe', '#e5e7eb', '#fde047',
+    '#4ade80', '#22d3ee', '#f472b6', '#60a5fa', '#f87171'
+];
 
-    const editorInstance = new Editor({
-        element: editorElem,
-        extensions: extensions,
-        content: '',
-        editorProps: {
-            attributes: {
-                class: 'tiptap-prosemirror-content',
-                spellcheck: 'true'
-            },
-            handlePaste: (view, event) => {
-                const clipboardData = event.clipboardData || event.originalEvent?.clipboardData;
-                if (!clipboardData) return false;
-
-                const imageFiles = extractClipboardImageFiles(clipboardData);
-                if (imageFiles.length > 0) {
-                    imageFiles.forEach(file => {
-                        trackInlineUpload(insertPastedImageFile(editorInstance, file));
-                    });
-                    return true;
-                }
-
-                const htmlData = clipboardData.getData('text/html');
-                if (htmlData && /<img\b/i.test(htmlData)) {
-                    trackInlineUpload(processAndInsertPastedHtml(editorInstance, htmlData));
-                    return true;
-                }
-
-                return false;
-            },
-            handleDrop: (view, event, slice, moved) => {
-                if (!moved && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]) {
-                    const file = event.dataTransfer.files[0];
-                    if (file.type && file.type.startsWith('image/')) {
-                        uploadInlineImageFile(file).then(res => {
-                            if (res && res.url && editorInstance) {
-                                editorInstance.chain().focus().setImage({ src: res.url, alt: res.name || 'image', title: res.cid }).run();
-                            }
-                        });
-                        return true;
-                    }
-                }
-                return false;
+function ensureDarkModeEditorSyncObserver() {
+    if (richEditorThemeObserverInitialized || !document.body) return;
+    richEditorThemeObserverInitialized = true;
+    const observer = new MutationObserver(() => {
+        const isDark = document.body.classList.contains('dark-mode');
+        activeRichEditors.forEach(wrapper => {
+            if (wrapper && wrapper.rooster && typeof wrapper.rooster.setDarkModeState === 'function') {
+                wrapper.rooster.setDarkModeState(isDark);
             }
-        },
-        onTransaction: () => {
-            updateGenericTiptapToolbar(editorInstance, toolbarId);
+        });
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+}
+
+function getSelectionRangeInside(container) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    const range = sel.getRangeAt(0);
+    return container.contains(range.commonAncestorContainer) ? range.cloneRange() : null;
+}
+
+function restoreSelectionRange(container, savedRange) {
+    if (!container) return;
+    container.focus();
+    const sel = window.getSelection();
+    if (!sel) return;
+
+    if (savedRange && container.contains(savedRange.commonAncestorContainer)) {
+        sel.removeAllRanges();
+        sel.addRange(savedRange);
+        return;
+    }
+
+    // If selection is missing or outside the editor, place a collapsed caret at the end
+    // so toolbar formatting/table/image commands always have an active target inside RoosterJS.
+    if (sel.rangeCount === 0 || !container.contains(sel.getRangeAt(0).commonAncestorContainer)) {
+        const range = document.createRange();
+        range.selectNodeContents(container);
+        range.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
+}
+
+function closeAllRibbonPopovers(exceptToolbar = null) {
+    document.querySelectorAll('.ribbon-popover').forEach(panel => {
+        if (!exceptToolbar || !exceptToolbar.contains(panel)) {
+            panel.classList.add('d-none');
+        } else if (!panel.dataset.keepOpen) {
+            panel.classList.add('d-none');
         }
     });
+}
 
-    editorElem.onclick = (e) => {
-        if (editorInstance && !editorInstance.isFocused && e.target === editorElem) {
-            editorInstance.commands.focus('end');
+function positionRibbonPopover(trigger, panel) {
+    if (!trigger || !panel) return;
+    panel.classList.remove('d-none');
+
+    const triggerRect = trigger.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const margin = 18;
+
+    let left = triggerRect.left;
+    if (left + panelRect.width > window.innerWidth - margin) {
+        left = window.innerWidth - panelRect.width - margin;
+    }
+    if (left < 8) left = 8;
+
+    let top = triggerRect.bottom + 4;
+    if (top + panelRect.height > window.innerHeight - 10) {
+        const aboveTop = triggerRect.top - panelRect.height - 4;
+        if (aboveTop >= 8) {
+            top = aboveTop;
+        }
+    }
+
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.top = `${Math.round(top)}px`;
+}
+
+function populateColorSwatchGrid(gridEl, colors, onSelect) {
+    if (!gridEl) return;
+    gridEl._onSelectHandler = onSelect;
+    if (gridEl.dataset.populated === 'true') return;
+    gridEl.dataset.populated = 'true';
+    colors.forEach(hex => {
+        const swatch = document.createElement('button');
+        swatch.type = 'button';
+        swatch.className = 'color-swatch-btn';
+        swatch.style.backgroundColor = hex;
+        swatch.title = hex;
+        swatch.setAttribute('aria-label', `Color ${hex}`);
+        swatch.onmousedown = (e) => e.preventDefault();
+        swatch.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof gridEl._onSelectHandler === 'function') {
+                gridEl._onSelectHandler(hex);
+            }
+        };
+        gridEl.appendChild(swatch);
+    });
+}
+
+function buildTablePickerGrid(gridEl, labelEl, onInsert) {
+    if (!gridEl) return;
+    gridEl._onSelectHandler = onInsert;
+    if (gridEl.dataset.populated === 'true') return;
+    gridEl.dataset.populated = 'true';
+    const maxRows = 6;
+    const maxCols = 6;
+
+    const highlightCells = (hoverRow, hoverCol) => {
+        gridEl.querySelectorAll('.table-grid-cell').forEach(cell => {
+            const r = Number(cell.dataset.row);
+            const c = Number(cell.dataset.col);
+            cell.classList.toggle('is-highlighted', r <= hoverRow && c <= hoverCol);
+        });
+        if (labelEl) {
+            labelEl.textContent = `Insert Table (${hoverCol} × ${hoverRow})`;
         }
     };
 
+    for (let r = 1; r <= maxRows; r++) {
+        for (let c = 1; c <= maxCols; c++) {
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = 'table-grid-cell';
+            cell.dataset.row = String(r);
+            cell.dataset.col = String(c);
+            cell.title = `${c} × ${r} Table`;
+            cell.onmousedown = (e) => e.preventDefault();
+            cell.onmouseenter = () => highlightCells(r, c);
+            cell.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof gridEl._onSelectHandler === 'function') {
+                    gridEl._onSelectHandler(c, r);
+                }
+            };
+            gridEl.appendChild(cell);
+        }
+    }
+    highlightCells(3, 3);
+}
+
+function getSelectedLinkAnchor(container) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    let node = sel.anchorNode;
+    while (node && node !== container) {
+        if (node.nodeType === Node.ELEMENT_NODE && node.tagName === 'A') {
+            return node;
+        }
+        node = node.parentNode;
+    }
+    return null;
+}
+
+function getEnclosingTableCell(container) {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return null;
+    let node = sel.anchorNode;
+    while (node && node !== container) {
+        if (node.nodeType === Node.ELEMENT_NODE && (node.tagName === 'TD' || node.tagName === 'TH')) {
+            return node;
+        }
+        node = node.parentNode;
+    }
+    return null;
+}
+
+function insertCodeBlockInEditor(editorWrapper) {
+    const R = window.RoosterModules;
+    if (!editorWrapper || !editorWrapper.rooster) return;
+    const sel = window.getSelection();
+    const selectedText = sel ? sel.toString() : '';
+    const escapedText = escapeHtml(selectedText || '// Enter code here');
+    const codeHtml = `<pre style="background:#f4f6f8;color:#1e293b;border:1px solid #cbd5e1;border-radius:6px;padding:10px 12px;font-family:Consolas,Monaco,'Courier New',monospace;font-size:13px;white-space:pre-wrap;margin:8px 0;"><code>${escapedText}</code></pre><p><br></p>`;
+    editorWrapper.commands.insertHTML(codeHtml);
+    if (R && typeof R.getFormatState === 'function') {
+        updateRichEditorToolbar(editorWrapper, editorWrapper.toolbarId);
+    }
+}
+
+function insertHorizontalRuleInEditor(editorWrapper) {
+    const R = window.RoosterModules;
+    if (!editorWrapper || !editorWrapper.rooster) return;
+    const beforeCount = editorWrapper.element.querySelectorAll('hr').length;
+
+    if (R && typeof R.createDivider === 'function' && typeof editorWrapper.rooster.formatContentModel === 'function') {
+        editorWrapper.rooster.formatContentModel((model) => {
+            if (typeof R.createParagraph === 'function' && Array.isArray(model.blocks)) {
+                const divider = R.createDivider('hr', {
+                    marginTop: '12px',
+                    marginBottom: '12px'
+                });
+                model.blocks.push(divider);
+                model.blocks.push(R.createParagraph());
+                return true;
+            }
+            return false;
+        }, { changeSource: 'InsertDivider' });
+    }
+
+    const afterCount = editorWrapper.element.querySelectorAll('hr').length;
+    if (afterCount === beforeCount) {
+        editorWrapper.commands.insertHTML('<hr style="border:none;border-top:2px solid #94a3b8;margin:12px 0;"><p><br></p>');
+    } else {
+        const hrs = editorWrapper.element.querySelectorAll('hr');
+        const lastHr = hrs[hrs.length - 1];
+        if (lastHr) {
+            lastHr.style.border = 'none';
+            lastHr.style.borderTop = '2px solid #94a3b8';
+            lastHr.style.margin = '12px 0';
+        }
+    }
+}
+
+function toggleInlineCodeInEditor(editorWrapper) {
+    const R = window.RoosterModules;
+    if (!editorWrapper || !editorWrapper.rooster) return;
+    if (R && typeof R.toggleCode === 'function') {
+        R.toggleCode(editorWrapper.rooster);
+        return;
+    }
+    const sel = window.getSelection();
+    const selectedText = sel ? sel.toString() : '';
+    if (!selectedText) return;
+    const inlineHtml = `<code style="background:#f1f5f9;color:#be123c;padding:1px 5px;border-radius:4px;font-family:Consolas,Monaco,'Courier New',monospace;font-size:0.9em;">${escapeHtml(selectedText)}</code>`;
+    editorWrapper.commands.insertHTML(inlineHtml);
+}
+
+function insertOutlookTableInEditor(editorWrapper, cols, rows) {
+    const R = window.RoosterModules;
+    if (!editorWrapper || !editorWrapper.rooster) return;
+    const beforeCount = editorWrapper.element.querySelectorAll('table').length;
+
+    if (R && typeof R.insertTable === 'function') {
+        try {
+            R.insertTable(editorWrapper.rooster, cols, rows);
+        } catch (err) {
+            console.warn('RoosterJS insertTable failed, using HTML fallback:', err);
+        }
+    }
+
+    const afterCount = editorWrapper.element.querySelectorAll('table').length;
+    if (afterCount > beforeCount) {
+        if (typeof editorWrapper.rooster.formatContentModel === 'function') {
+            editorWrapper.rooster.formatContentModel((model) => {
+                walkContentModelGroup(model, {
+                    onTable: (tbl) => {
+                        tbl.format = tbl.format || {};
+                        if (!tbl.format.borderCollapse) tbl.format.borderCollapse = 'collapse';
+                        if (!tbl.format.width) tbl.format.width = '100%';
+                        if (!tbl.format.marginTop) tbl.format.marginTop = '8px';
+                        if (!tbl.format.marginBottom) tbl.format.marginBottom = '8px';
+                    },
+                    onCell: (cell) => {
+                        cell.format = cell.format || {};
+                        if (!cell.format.borderTop) cell.format.borderTop = '1px solid #cbd5e1';
+                        if (!cell.format.borderRight) cell.format.borderRight = '1px solid #cbd5e1';
+                        if (!cell.format.borderBottom) cell.format.borderBottom = '1px solid #cbd5e1';
+                        if (!cell.format.borderLeft) cell.format.borderLeft = '1px solid #cbd5e1';
+                        if (!cell.format.paddingTop) cell.format.paddingTop = '6px';
+                        if (!cell.format.paddingBottom) cell.format.paddingBottom = '6px';
+                        if (!cell.format.paddingLeft) cell.format.paddingLeft = '10px';
+                        if (!cell.format.paddingRight) cell.format.paddingRight = '10px';
+                        if (!cell.format.verticalAlign) cell.format.verticalAlign = 'top';
+                    }
+                });
+                return true;
+            }, { changeSource: 'Format' });
+        }
+        return;
+    }
+
+    let tableHtml = '<table style="border-collapse:collapse;width:100%;margin:8px 0;"><tbody>';
+    for (let r = 0; r < rows; r++) {
+        tableHtml += '<tr>';
+        for (let c = 0; c < cols; c++) {
+            const tag = r === 0 ? 'th' : 'td';
+            const bg = r === 0 ? 'background:#e8f1fa;font-weight:600;' : '';
+            tableHtml += `<${tag} style="border:1px solid #cbd5e1;padding:6px 10px;${bg}"><br></${tag}>`;
+        }
+        tableHtml += '</tr>';
+    }
+    tableHtml += '</tbody></table><p><br></p>';
+    editorWrapper.commands.insertHTML(tableHtml);
+}
+
+/**
+ * Initialize a RoosterJS v9 Content Model editor instance with Outlook-style
+ * 2-row ribbon controls, immediate inline image upload, and theme sync.
+ *
+ * @param {string} elementId - Editor container element ID
+ * @param {string} toolbarId - Outlook ribbon container ID
+ * @param {string} imageInputId - Hidden file input ID for image insertion
+ * @returns {Object|null} Unified editor wrapper interface
+ */
+function setupRichEditorHelper(elementId, toolbarId, imageInputId) {
+    const editorElem = document.getElementById(elementId);
+    const R = window.RoosterModules;
+    if (!editorElem || !R || typeof R.Editor !== 'function') return null;
+
+    if (editorElem._editorAbortController) {
+        editorElem._editorAbortController.abort();
+    }
+    const listenerAbort = new AbortController();
+    editorElem._editorAbortController = listenerAbort;
+
+    ensureDarkModeEditorSyncObserver();
+
+    let savedRange = null;
+    let isEditableState = true;
+    const isDark = document.body.classList.contains('dark-mode');
+
+    const wrapper = {
+        element: editorElem,
+        toolbarId: toolbarId,
+        rooster: null,
+        getHTML: () => {
+            if (!wrapper.rooster) return '';
+            if (typeof R.exportContent === 'function') {
+                return R.exportContent(wrapper.rooster, 'HTML') || '';
+            }
+            return editorElem.innerHTML || '';
+        },
+        setEditable: (editable) => {
+            isEditableState = !!editable;
+            editorElem.contentEditable = isEditableState ? 'true' : 'false';
+            editorElem.classList.toggle('is-readonly', !isEditableState);
+            const tb = document.getElementById(toolbarId);
+            if (tb) {
+                tb.querySelectorAll('button, select, input').forEach(el => {
+                    el.disabled = !isEditableState;
+                });
+            }
+        },
+        commands: {
+            setContent: (html) => {
+                if (!wrapper.rooster) return;
+                const clean = html || '';
+                if (typeof R.setContent === 'function') {
+                    R.setContent(wrapper.rooster, clean);
+                } else if (typeof R.createModelFromHtml === 'function' && typeof wrapper.rooster.formatContentModel === 'function') {
+                    wrapper.rooster.formatContentModel((model) => {
+                        const parsed = R.createModelFromHtml(clean);
+                        model.blocks = parsed && Array.isArray(parsed.blocks) ? parsed.blocks : [];
+                        return true;
+                    }, { changeSource: 'SetContent' });
+                } else {
+                    editorElem.innerHTML = clean;
+                    if (typeof wrapper.rooster.triggerContentChangedEvent === 'function') {
+                        wrapper.rooster.triggerContentChangedEvent('SetContent');
+                    }
+                }
+                savedRange = null;
+                updateRichEditorToolbar(wrapper, toolbarId);
+            },
+            focus: () => {
+                if (wrapper.rooster && typeof wrapper.rooster.focus === 'function') {
+                    wrapper.rooster.focus();
+                } else {
+                    editorElem.focus();
+                }
+            },
+            insertHTML: (html, targetRange = null) => {
+                if (!wrapper.rooster) return;
+                restoreSelectionRange(editorElem, targetRange || savedRange);
+                if (typeof R.insertContent === 'function') {
+                    R.insertContent(wrapper.rooster, html);
+                } else if (typeof R.createModelFromHtml === 'function' && typeof R.mergeModel === 'function' && typeof wrapper.rooster.formatContentModel === 'function') {
+                    wrapper.rooster.formatContentModel((model, context) => {
+                        const doc = R.createModelFromHtml(html || '');
+                        if (doc && Array.isArray(doc.blocks) && doc.blocks.length > 0) {
+                            R.mergeModel(model, doc, context, { mergeFormat: 'mergeAll' });
+                            return true;
+                        }
+                        return false;
+                    }, { changeSource: 'InsertHTML' });
+                } else {
+                    document.execCommand('insertHTML', false, html);
+                    if (typeof wrapper.rooster.triggerContentChangedEvent === 'function') {
+                        wrapper.rooster.triggerContentChangedEvent('InsertHTML');
+                    }
+                }
+                savedRange = getSelectionRangeInside(editorElem);
+            },
+            insertImage: (src, alt = 'image', title = '', targetRange = null) => {
+                if (!wrapper.rooster) return;
+                restoreSelectionRange(editorElem, targetRange || savedRange);
+                const beforeCount = editorElem.querySelectorAll('img').length;
+                if (typeof R.insertImage === 'function') {
+                    R.insertImage(wrapper.rooster, src);
+                    if (typeof wrapper.rooster.formatContentModel === 'function') {
+                        wrapper.rooster.formatContentModel((model) => {
+                            let changed = false;
+                            walkContentModelGroup(model, {
+                                onImage: (seg) => {
+                                    if (seg.src === src) {
+                                        if (alt) seg.alt = alt;
+                                        if (title) seg.title = title;
+                                        seg.format = seg.format || {};
+                                        seg.format.maxWidth = '100%';
+                                        seg.format.height = 'auto';
+                                        changed = true;
+                                    }
+                                }
+                            });
+                            return changed;
+                        }, { changeSource: 'Format' });
+                    }
+                    editorElem.querySelectorAll('img').forEach(img => {
+                        if (img.getAttribute('src') === src || img.src === src) {
+                            if (alt) img.setAttribute('alt', alt);
+                            if (title) img.setAttribute('title', title);
+                            img.style.maxWidth = '100%';
+                            img.style.height = 'auto';
+                        }
+                    });
+                }
+                if (editorElem.querySelectorAll('img').length === beforeCount) {
+                    const imgHtml = `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" title="${escapeHtml(title)}" style="max-width:100%;height:auto;">`;
+                    wrapper.commands.insertHTML(imgHtml, targetRange);
+                }
+                savedRange = getSelectionRangeInside(editorElem);
+            }
+        },
+        destroy: () => {
+            activeRichEditors.delete(wrapper);
+            listenerAbort.abort();
+            if (editorElem._editorAbortController === listenerAbort) {
+                editorElem._editorAbortController = null;
+            }
+            if (wrapper.rooster && typeof wrapper.rooster.dispose === 'function') {
+                wrapper.rooster.dispose();
+            }
+            wrapper.rooster = null;
+        }
+    };
+
+    const ribbonSyncPlugin = {
+        getName: () => 'RibbonSyncPlugin',
+        initialize: () => {},
+        dispose: () => {},
+        onPluginEvent: () => {
+            const currentRange = getSelectionRangeInside(editorElem);
+            if (currentRange) savedRange = currentRange;
+            updateRichEditorToolbar(wrapper, toolbarId);
+        }
+    };
+
+    const plugins = [];
+    if (typeof R.EditPlugin === 'function') plugins.push(new R.EditPlugin());
+    if (typeof R.PastePlugin === 'function') plugins.push(new R.PastePlugin());
+    if (typeof R.TableEditPlugin === 'function') plugins.push(new R.TableEditPlugin());
+    if (typeof R.ImageEditPlugin === 'function') plugins.push(new R.ImageEditPlugin());
+    if (typeof R.ShortcutPlugin === 'function') plugins.push(new R.ShortcutPlugin());
+    if (typeof R.AutoFormatPlugin === 'function') plugins.push(new R.AutoFormatPlugin());
+    plugins.push(ribbonSyncPlugin);
+
+    editorElem.classList.add('rooster-editor-canvas');
+    editorElem.setAttribute('spellcheck', 'true');
+
+    wrapper.rooster = new R.Editor(editorElem, {
+        plugins: plugins,
+        inDarkMode: isDark,
+        defaultSegmentFormat: {
+            fontFamily: "Calibri, 'Segoe UI', Arial, sans-serif",
+            fontSize: '11pt'
+        }
+    });
+    activeRichEditors.add(wrapper);
+
+    // Intercept clipboard image files & inline HTML images before RoosterJS PastePlugin
+    // so images upload via /api/upload_inline_image instead of bloating SQL drafts with base64.
+    editorElem.addEventListener('paste', (e) => {
+        if (!isEditableState) return;
+        const currentRange = getSelectionRangeInside(editorElem);
+        if (currentRange) savedRange = currentRange;
+        const clipboardData = e.clipboardData || e.originalEvent?.clipboardData;
+        if (!clipboardData) return;
+
+        const imageFiles = extractClipboardImageFiles(clipboardData);
+        const htmlData = clipboardData.getData('text/html');
+        const hasMixedHtml = Boolean(htmlData && isMeaningfulMixedHtml(htmlData));
+
+        if (htmlData && (/<img\b/i.test(htmlData) || (imageFiles.length > 0 && hasMixedHtml))) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const pasteRange = currentRange || savedRange;
+            trackInlineUpload(processAndInsertPastedHtml(wrapper, htmlData, imageFiles, pasteRange));
+            return;
+        }
+
+        if (imageFiles.length > 0) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const pasteRange = currentRange || savedRange;
+            trackInlineUpload(insertPastedImageFilesSequentially(wrapper, imageFiles, pasteRange));
+        }
+    }, { capture: true, signal: listenerAbort.signal });
+
+    editorElem.addEventListener('drop', (e) => {
+        if (!isEditableState) return;
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            const imageExtRegex = /\.(png|jpe?g|gif|webp|bmp)$/i;
+            const droppedFiles = Array.from(e.dataTransfer.files);
+            const imageFiles = droppedFiles.filter(f => (f.type && f.type.startsWith('image/')) || imageExtRegex.test(f.name || ''));
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (imageFiles.length > 0) {
+                const dropRange = getSelectionRangeInside(editorElem) || savedRange;
+                trackInlineUpload(insertPastedImageFilesSequentially(wrapper, imageFiles, dropRange));
+            } else {
+                showToast('Drop non-image files in the Attachments zone below.', true);
+            }
+        }
+    }, { capture: true, signal: listenerAbort.signal });
+
+    ['keyup', 'mouseup', 'focus'].forEach(evtName => {
+        editorElem.addEventListener(evtName, () => {
+            const currentRange = getSelectionRangeInside(editorElem);
+            if (currentRange) savedRange = currentRange;
+            updateRichEditorToolbar(wrapper, toolbarId);
+        }, { signal: listenerAbort.signal });
+    });
+
     const toolbar = document.getElementById(toolbarId);
     if (toolbar) {
-        toolbar.querySelectorAll('.toolbar-btn').forEach(btn => {
+        // Reuse or portal popovers to document.body so scrollable modal/drawer panes,
+        // CSS transforms, or repeated initRichEditors() calls never clip or lose them.
+        if (!toolbar._ribbonPopoverPanels) {
+            toolbar._ribbonPopoverPanels = new Map();
+            toolbar.querySelectorAll('[data-popover-panel]').forEach(panel => {
+                const key = panel.getAttribute('data-popover-panel');
+                if (key) {
+                    panel.setAttribute('data-owner-toolbar', toolbarId);
+                    toolbar._ribbonPopoverPanels.set(key, panel);
+                    document.body.appendChild(panel);
+                }
+            });
+        }
+        const popoverPanels = toolbar._ribbonPopoverPanels;
+
+        const textColorPanel = popoverPanels.get('textColor');
+        const highlightColorPanel = popoverPanels.get('highlightColor');
+        const tablePickerPanel = popoverPanels.get('tablePicker');
+
+        const textColorGrid = textColorPanel ? textColorPanel.querySelector('[data-color-grid="textColor"]') : null;
+        const highlightColorGrid = highlightColorPanel ? highlightColorPanel.querySelector('[data-color-grid="highlightColor"]') : null;
+        const tableGrid = tablePickerPanel ? tablePickerPanel.querySelector('[data-table-grid]') : null;
+        const tableGridLabel = tablePickerPanel ? tablePickerPanel.querySelector('[data-table-grid-label]') : null;
+
+        const applyTextColor = (hex) => {
+            restoreSelectionRange(editorElem, savedRange);
+            if (typeof R.setTextColor === 'function') {
+                R.setTextColor(wrapper.rooster, hex);
+            } else if (hex) {
+                document.execCommand('foreColor', false, hex);
+            }
+            if (hex) {
+                const bar = toolbar.querySelector('[data-color-indicator="textColor"]');
+                if (bar) bar.style.backgroundColor = hex;
+            }
+            savedRange = getSelectionRangeInside(editorElem);
+            updateRichEditorToolbar(wrapper, toolbarId);
+        };
+
+        const applyHighlightColor = (hex) => {
+            restoreSelectionRange(editorElem, savedRange);
+            if (typeof R.setBackgroundColor === 'function') {
+                R.setBackgroundColor(wrapper.rooster, hex);
+            } else if (hex) {
+                document.execCommand('hiliteColor', false, hex);
+            }
+            if (hex) {
+                const bar = toolbar.querySelector('[data-color-indicator="highlightColor"]');
+                if (bar) bar.style.backgroundColor = hex;
+            }
+            savedRange = getSelectionRangeInside(editorElem);
+            updateRichEditorToolbar(wrapper, toolbarId);
+        };
+
+        populateColorSwatchGrid(textColorGrid, OUTLOOK_TEXT_PALETTE, (hex) => {
+            applyTextColor(hex);
+            closeAllRibbonPopovers();
+        });
+
+        populateColorSwatchGrid(highlightColorGrid, OUTLOOK_HIGHLIGHT_PALETTE, (hex) => {
+            applyHighlightColor(hex);
+            closeAllRibbonPopovers();
+        });
+
+        buildTablePickerGrid(tableGrid, tableGridLabel, (cols, rows) => {
+            restoreSelectionRange(editorElem, savedRange);
+            insertOutlookTableInEditor(wrapper, cols, rows);
+            savedRange = getSelectionRangeInside(editorElem);
+            closeAllRibbonPopovers();
+            updateRichEditorToolbar(wrapper, toolbarId);
+        });
+
+        [textColorPanel, highlightColorPanel].forEach(panel => {
+            if (!panel) return;
+            panel.querySelectorAll('.ribbon-color-input').forEach(input => {
+                input.oninput = (e) => {
+                    if (!isEditableState) return;
+                    const target = input.getAttribute('data-custom-color');
+                    const hex = e.target.value;
+                    if (target === 'textColor') applyTextColor(hex);
+                    else if (target === 'highlightColor') applyHighlightColor(hex);
+                };
+            });
+            panel.querySelectorAll('[data-reset-color]').forEach(btn => {
+                btn.onmousedown = (e) => e.preventDefault();
+                btn.onclick = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!isEditableState) return;
+                    const target = btn.getAttribute('data-reset-color');
+                    if (target === 'textColor') applyTextColor(null);
+                    else if (target === 'highlightColor') applyHighlightColor(null);
+                    closeAllRibbonPopovers();
+                };
+            });
+        });
+
+        toolbar.querySelectorAll('[data-popover-trigger]').forEach(trigger => {
+            trigger.onmousedown = (e) => e.preventDefault();
+            trigger.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!isEditableState) return;
+                const key = trigger.getAttribute('data-popover-trigger');
+                const panel = popoverPanels.get(key);
+                const wasHidden = panel ? panel.classList.contains('d-none') : true;
+                closeAllRibbonPopovers();
+                if (panel && wasHidden) {
+                    positionRibbonPopover(trigger, panel);
+                }
+            };
+        });
+
+        toolbar.querySelectorAll('.ribbon-select').forEach(select => {
+            select.onchange = (e) => {
+                if (!isEditableState) return;
+                const action = select.getAttribute('data-action');
+                const val = e.target.value;
+                restoreSelectionRange(editorElem, savedRange);
+                if (action === 'fontFamily' && typeof R.setFontName === 'function' && val) {
+                    R.setFontName(wrapper.rooster, val);
+                } else if (action === 'fontSize' && typeof R.setFontSize === 'function' && val) {
+                    R.setFontSize(wrapper.rooster, val);
+                } else if (action === 'heading' && typeof R.setHeadingLevel === 'function') {
+                    R.setHeadingLevel(wrapper.rooster, Number(val) || 0);
+                }
+                savedRange = getSelectionRangeInside(editorElem);
+                updateRichEditorToolbar(wrapper, toolbarId);
+            };
+        });
+
+        const cellColorInput = toolbar.querySelector('[data-action="tableCellColor"]');
+        if (cellColorInput) {
+            cellColorInput.oninput = (e) => {
+                if (!isEditableState) return;
+                restoreSelectionRange(editorElem, savedRange);
+                if (typeof R.setTableCellShade === 'function') {
+                    R.setTableCellShade(wrapper.rooster, e.target.value);
+                } else {
+                    const cell = getEnclosingTableCell(editorElem);
+                    if (cell) {
+                        cell.style.backgroundColor = e.target.value;
+                        if (typeof wrapper.rooster.triggerContentChangedEvent === 'function') {
+                            wrapper.rooster.triggerContentChangedEvent('Format');
+                        }
+                    }
+                }
+            };
+        }
+
+        toolbar.querySelectorAll('.toolbar-btn[data-action]').forEach(btn => {
+            btn.onmousedown = (e) => e.preventDefault();
             btn.onclick = (e) => {
                 e.preventDefault();
+                if (!isEditableState || !wrapper.rooster) return;
                 const action = btn.getAttribute('data-action');
-                if (!editorInstance) return;
+                closeAllRibbonPopovers();
+                restoreSelectionRange(editorElem, savedRange);
 
-                if (action === 'bold') editorInstance.chain().focus().toggleBold().run();
-                else if (action === 'italic') editorInstance.chain().focus().toggleItalic().run();
-                else if (action === 'underline') editorInstance.chain().focus().toggleUnderline().run();
-                else if (action === 'strike') editorInstance.chain().focus().toggleStrike().run();
-                else if (action === 'bulletList') editorInstance.chain().focus().toggleBulletList().run();
-                else if (action === 'orderedList') editorInstance.chain().focus().toggleOrderedList().run();
-                else if (action === 'blockquote') editorInstance.chain().focus().toggleBlockquote().run();
-                else if (action === 'undo') editorInstance.chain().focus().undo().run();
-                else if (action === 'redo') editorInstance.chain().focus().redo().run();
+                if (action === 'bold' && typeof R.toggleBold === 'function') R.toggleBold(wrapper.rooster);
+                else if (action === 'italic' && typeof R.toggleItalic === 'function') R.toggleItalic(wrapper.rooster);
+                else if (action === 'underline' && typeof R.toggleUnderline === 'function') R.toggleUnderline(wrapper.rooster);
+                else if (action === 'strike' && typeof R.toggleStrikethrough === 'function') R.toggleStrikethrough(wrapper.rooster);
+                else if (action === 'subscript' && typeof R.toggleSubscript === 'function') R.toggleSubscript(wrapper.rooster);
+                else if (action === 'superscript' && typeof R.toggleSuperscript === 'function') R.toggleSuperscript(wrapper.rooster);
+                else if (action === 'bulletList' && typeof R.toggleBullet === 'function') R.toggleBullet(wrapper.rooster);
+                else if (action === 'orderedList' && typeof R.toggleNumbering === 'function') R.toggleNumbering(wrapper.rooster);
+                else if (action === 'indent' && typeof R.setIndentation === 'function') R.setIndentation(wrapper.rooster, 'indent');
+                else if (action === 'outdent' && typeof R.setIndentation === 'function') R.setIndentation(wrapper.rooster, 'outdent');
+                else if (action === 'alignLeft' && typeof R.setAlignment === 'function') R.setAlignment(wrapper.rooster, 'left');
+                else if (action === 'alignCenter' && typeof R.setAlignment === 'function') R.setAlignment(wrapper.rooster, 'center');
+                else if (action === 'alignRight' && typeof R.setAlignment === 'function') R.setAlignment(wrapper.rooster, 'right');
+                else if (action === 'alignJustify' && typeof R.setAlignment === 'function') R.setAlignment(wrapper.rooster, 'justify');
+                else if (action === 'blockquote' && typeof R.toggleBlockQuote === 'function') R.toggleBlockQuote(wrapper.rooster);
+                else if (action === 'clearFormat' && typeof R.clearFormat === 'function') R.clearFormat(wrapper.rooster);
+                else if (action === 'undo' && typeof R.undo === 'function') R.undo(wrapper.rooster);
+                else if (action === 'redo' && typeof R.redo === 'function') R.redo(wrapper.rooster);
+                else if (action === 'inlineCode') toggleInlineCodeInEditor(wrapper);
+                else if (action === 'codeBlock') insertCodeBlockInEditor(wrapper);
+                else if (action === 'hr') insertHorizontalRuleInEditor(wrapper);
                 else if (action === 'link') {
-                    const prevUrl = editorInstance.getAttributes('link').href || '';
-                    const url = prompt('Enter link URL:', prevUrl);
+                    const existingAnchor = getSelectedLinkAnchor(editorElem);
+                    const prevUrl = existingAnchor ? (existingAnchor.getAttribute('href') || '') : '';
+                    const url = prompt('Enter link URL (leave empty to remove link):', prevUrl);
                     if (url === null) return;
-                    if (url === '') {
-                        editorInstance.chain().focus().extendMarkRange('link').unsetLink().run();
-                    } else {
-                        editorInstance.chain().focus().extendMarkRange('link').setLink({ href: url }).run();
+                    restoreSelectionRange(editorElem, savedRange);
+                    const trimmedUrl = url.trim();
+                    if (trimmedUrl === '') {
+                        if (typeof R.removeLink === 'function') R.removeLink(wrapper.rooster);
+                    } else if (/^(javascript|vbscript|data):/i.test(trimmedUrl)) {
+                        showToast('Unsafe link URL scheme is not allowed.', true);
+                        return;
+                    } else if (typeof R.insertLink === 'function') {
+                        const normalizedUrl = /^(https?:|mailto:|tel:|\/|#)/i.test(trimmedUrl)
+                            ? trimmedUrl
+                            : `https://${trimmedUrl}`;
+                        const selText = window.getSelection() ? window.getSelection().toString() : '';
+                        R.insertLink(wrapper.rooster, normalizedUrl, normalizedUrl, selText || trimmedUrl, '_blank');
                     }
                 } else if (action === 'image') {
                     const imgInput = document.getElementById(imageInputId);
                     if (imgInput) imgInput.click();
+                } else if (action.startsWith('table') && typeof R.editTable === 'function') {
+                    const opMap = {
+                        tableInsertAbove: 'insertAbove',
+                        tableInsertBelow: 'insertBelow',
+                        tableInsertLeft: 'insertLeft',
+                        tableInsertRight: 'insertRight',
+                        tableDeleteRow: 'deleteRow',
+                        tableDeleteColumn: 'deleteColumn',
+                        tableMergeCells: 'mergeCells',
+                        tableSplitCell: 'splitCell',
+                        tableDelete: 'deleteTable'
+                    };
+                    const op = opMap[action];
+                    if (op) R.editTable(wrapper.rooster, op);
                 }
+
+                savedRange = getSelectionRangeInside(editorElem);
+                updateRichEditorToolbar(wrapper, toolbarId);
             };
         });
     }
@@ -4238,73 +5052,143 @@ function setupTiptapEditorHelper(elementId, toolbarId, imageInputId, placeholder
         imgInput.onchange = async (e) => {
             const file = e.target.files[0];
             if (file) {
-                const res = await uploadInlineImageFile(file);
-                if (res && res.url && editorInstance) {
-                    editorInstance.chain().focus().setImage({ src: res.url, alt: res.name || 'image', title: res.cid }).run();
-                }
+                const uploadPromise = (async () => {
+                    const res = await uploadInlineImageFile(file);
+                    if (res && res.url && wrapper.rooster) {
+                        wrapper.commands.insertImage(res.url, res.name || 'image', res.cid || '');
+                    } else {
+                        showToast('Failed to upload inline image.', true);
+                    }
+                })();
+                trackInlineUpload(uploadPromise);
+                await uploadPromise;
             }
             imgInput.value = '';
         };
     }
 
-    return editorInstance;
+    editorElem._editorWrapper = wrapper;
+    return wrapper;
 }
 
-function updateGenericTiptapToolbar(editorInstance, toolbarId) {
-    if (!editorInstance) return;
+function updateRichEditorToolbar(editorInstance, toolbarId) {
+    if (!editorInstance || !editorInstance.rooster) return;
     const toolbar = document.getElementById(toolbarId);
-    if (!toolbar) return;
+    const R = window.RoosterModules;
+    if (!toolbar || !R || typeof R.getFormatState !== 'function') return;
 
-    toolbar.querySelectorAll('.toolbar-btn').forEach(btn => {
-        const action = btn.getAttribute('data-action');
-        if (action === 'bold') btn.classList.toggle('is-active', editorInstance.isActive('bold'));
-        else if (action === 'italic') btn.classList.toggle('is-active', editorInstance.isActive('italic'));
-        else if (action === 'underline') btn.classList.toggle('is-active', editorInstance.isActive('underline'));
-        else if (action === 'strike') btn.classList.toggle('is-active', editorInstance.isActive('strike'));
-        else if (action === 'bulletList') btn.classList.toggle('is-active', editorInstance.isActive('bulletList'));
-        else if (action === 'orderedList') btn.classList.toggle('is-active', editorInstance.isActive('orderedList'));
-        else if (action === 'blockquote') btn.classList.toggle('is-active', editorInstance.isActive('blockquote'));
-        else if (action === 'link') btn.classList.toggle('is-active', editorInstance.isActive('link'));
-    });
+    let fmt = {};
+    try {
+        fmt = R.getFormatState(editorInstance.rooster) || {};
+    } catch (_) {
+        fmt = {};
+    }
+
+    const toggleActive = (action, active) => {
+        const btn = toolbar.querySelector(`.toolbar-btn[data-action="${action}"]`);
+        if (btn) btn.classList.toggle('is-active', !!active);
+    };
+
+    toggleActive('bold', fmt.isBold);
+    toggleActive('italic', fmt.isItalic);
+    toggleActive('underline', fmt.isUnderline);
+    toggleActive('strike', fmt.isStrike);
+    toggleActive('subscript', fmt.isSubscript);
+    toggleActive('superscript', fmt.isSuperscript);
+    toggleActive('bulletList', fmt.isBullet);
+    toggleActive('orderedList', fmt.isNumbering);
+    toggleActive('blockquote', fmt.isBlockQuote);
+    toggleActive('inlineCode', fmt.isCode);
+    toggleActive('link', fmt.canUnlink);
+    toggleActive('alignLeft', fmt.textAlign === 'left' || fmt.textAlign === 'start');
+    toggleActive('alignCenter', fmt.textAlign === 'center');
+    toggleActive('alignRight', fmt.textAlign === 'right' || fmt.textAlign === 'end');
+    toggleActive('alignJustify', fmt.textAlign === 'justify');
+
+    const headingSelect = toolbar.querySelector('[data-action="heading"]');
+    if (headingSelect) {
+        headingSelect.value = fmt.headingLevel ? String(fmt.headingLevel) : '0';
+    }
+
+    const tableContextBar = toolbar.querySelector('[data-table-context-bar]');
+    if (tableContextBar) {
+        const inTable = Boolean(fmt.isInTable || getEnclosingTableCell(editorInstance.element));
+        tableContextBar.classList.toggle('d-none', !inTable);
+    }
 }
 
-function initTiptapEditor() {
-    // 1. Reply Composer Editor
-    if (tiptapEditor) {
-        tiptapEditor.destroy();
-        tiptapEditor = null;
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.ribbon-popover-anchor') && !e.target.closest('.ribbon-popover')) {
+        closeAllRibbonPopovers();
     }
-    tiptapEditor = setupTiptapEditorHelper('tiptapEditor', 'tiptapToolbar', 'tiptapImageInput');
+});
 
-    // 2. DevOps Description Editor
+document.addEventListener('scroll', (e) => {
+    const target = e.target;
+    if (target && target.closest && (target.closest('.ribbon-popover') || target.closest('.rich-editor-surface'))) {
+        return;
+    }
+    closeAllRibbonPopovers();
+}, true);
+
+window.addEventListener('resize', () => closeAllRibbonPopovers());
+
+function initRichEditors() {
+    if (replyEditor) {
+        replyEditor.destroy();
+        replyEditor = null;
+    }
+    replyEditor = setupRichEditorHelper('replyEditor', 'replyEditorToolbar', 'replyEditorImageInput');
+    if (replyEditor && currentTicketIdStr) {
+        if (pendingReplyDraftHtml !== null) {
+            replyEditor.commands.setContent(pendingReplyDraftHtml);
+            pendingReplyDraftHtml = null;
+        }
+        replyEditor.setEditable(pendingReplyEditable && !isTicketLocked);
+    }
+
     if (devopsDescEditor) {
         devopsDescEditor.destroy();
         devopsDescEditor = null;
     }
-    devopsDescEditor = setupTiptapEditorHelper('devopsDescEditor', 'devopsDescToolbar', 'devopsDescImageInput');
+    devopsDescEditor = setupRichEditorHelper('devopsDescEditor', 'devopsDescToolbar', 'devopsDescImageInput');
+    if (devopsDescEditor && pendingDevOpsDescHtml !== null) {
+        devopsDescEditor.commands.setContent(pendingDevOpsDescHtml);
+        pendingDevOpsDescHtml = null;
+    }
 
-    // 3. DevOps Repro Steps Editor
     if (devopsReproEditor) {
         devopsReproEditor.destroy();
         devopsReproEditor = null;
     }
-    devopsReproEditor = setupTiptapEditorHelper('devopsReproEditor', 'devopsReproToolbar', 'devopsReproImageInput');
+    devopsReproEditor = setupRichEditorHelper('devopsReproEditor', 'devopsReproToolbar', 'devopsReproImageInput');
+    if (devopsReproEditor && pendingDevOpsReproHtml !== null) {
+        devopsReproEditor.commands.setContent(pendingDevOpsReproHtml);
+        pendingDevOpsReproHtml = null;
+    }
 }
 
-// Listen for ESM ready event in case module loads asynchronously
-window.addEventListener('tiptap-ready', () => {
-    initTiptapEditor();
+window.addEventListener('rooster-ready', () => {
+    initRichEditors();
 });
 
-function updateTiptapToolbar() {
-    updateGenericTiptapToolbar(tiptapEditor, 'tiptapToolbar');
+window.addEventListener('rooster-load-failed', () => {
+    showToast('Failed to load rich text editor library. Please refresh the page.', true);
+});
+
+function updateReplyEditorToolbar() {
+    updateRichEditorToolbar(replyEditor, 'replyEditorToolbar');
 }
-// Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap Instances for Email, DevOps Description and Repro Steps - end
 
 async function saveTicket() {
     if (isTicketLocked) return;
+    if (!replyEditor) {
+        showToast('Rich text editor is still loading. Please try again.', true);
+        return;
+    }
 
-    const emailContent = tiptapEditor ? tiptapEditor.getHTML() : '';
+    await waitForPendingInlineUploads();
+    const emailContent = replyEditor.getHTML();
     const assignedTo = document.getElementById('modal-assignment').value;
 
     try {
@@ -4367,6 +5251,39 @@ function hideSendingOverlay() {
 
 // Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Modern Outbound Email Attachments Logic with Deduplication and Lightbox - start
 let emailPendingAttachments = [];
+let clipboardScreenshotSeq = 0;
+
+function isDuplicatePendingAttachment(list, file) {
+    return list.some(a =>
+        a.name === file.name &&
+        Number(a.size || 0) === Number(file.size || 0) &&
+        Number((a.file && a.file.lastModified) || 0) === Number(file.lastModified || 0)
+    );
+}
+
+function normalizeClipboardAttachmentFile(rawBlob) {
+    const rawName = (rawBlob && rawBlob.name ? rawBlob.name : '').trim();
+    const isGeneric = !rawName || rawName === 'image.png' || rawName === 'blob';
+    if (!isGeneric && rawBlob instanceof File) {
+        return rawBlob;
+    }
+    clipboardScreenshotSeq += 1;
+    const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const ext = (rawBlob && rawBlob.type && rawBlob.type.startsWith('image/'))
+        ? (rawBlob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').split('+')[0]
+        : 'png';
+    return new File([rawBlob], `screenshot_${nowStr}_${clipboardScreenshotSeq}.${ext}`, {
+        type: (rawBlob && rawBlob.type) || 'image/png'
+    });
+}
+
+function clearEmailPendingAttachments() {
+    emailPendingAttachments.forEach(item => {
+        if (item && item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+    emailPendingAttachments = [];
+    renderEmailAttachmentPreviews();
+}
 
 function handleEmailFileSelect(e) {
     const files = e.target.files;
@@ -4379,8 +5296,7 @@ function handleEmailFileSelect(e) {
 
 function addEmailAttachment(file) {
     if (!file) return;
-    // Deduplication check
-    if (emailPendingAttachments.some(a => a.name === file.name)) {
+    if (isDuplicatePendingAttachment(emailPendingAttachments, file)) {
         showToast(`"${file.name}" is already attached.`, true);
         return;
     }
@@ -4527,20 +5443,32 @@ function populateEmailTicketChips(messages) {
     }
 
     chipsWrapper.classList.remove('d-none');
-    container.innerHTML = allAttachments.map(att => `
-        <button type="button" class="devops-ticket-chip" onclick="importTicketAttachmentToEmail('${escapeHtml(att.name)}', '${encodeURIComponent(att.msgId || '')}', '${encodeURIComponent(att.id || '')}', '${encodeURIComponent(att.contentType || '')}')" title="Attach ${escapeHtml(att.name)} to reply">
+    container.innerHTML = allAttachments.map((att, idx) => `
+        <button type="button" class="devops-ticket-chip" data-idx="${idx}" title="Attach ${escapeHtml(att.name)} to reply">
             <span>📎 ${escapeHtml(att.name)}</span>
             <i class="fa fa-plus ms-1" style="font-size: 0.65rem;"></i>
         </button>
     `).join('');
+
+    container.querySelectorAll('.devops-ticket-chip').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const idx = parseInt(btn.getAttribute('data-idx'), 10);
+            const att = allAttachments[idx];
+            if (att) {
+                importTicketAttachmentToEmail(
+                    att.name,
+                    encodeURIComponent(att.msgId || ''),
+                    encodeURIComponent(att.id || ''),
+                    att.contentType || ''
+                );
+            }
+        });
+    });
 }
 
 async function importTicketAttachmentToEmail(filename, msgId, attId, contentType) {
     if (!msgId || !attId) return;
-    if (emailPendingAttachments.some(a => a.name === filename)) {
-        showToast(`"${filename}" is already attached.`, true);
-        return;
-    }
     try {
         const downloadUrl = `/api/view_attachment?message_id=${msgId}&attachment_id=${attId}&filename=${encodeURIComponent(filename)}&content_type=${encodeURIComponent(contentType || '')}`;
         const resp = await fetch(downloadUrl);
@@ -4549,6 +5477,10 @@ async function importTicketAttachmentToEmail(filename, msgId, attId, contentType
             const isImg = (contentType && contentType.startsWith('image/')) || /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(filename);
             const mimeType = (blob.type && blob.type !== 'application/octet-stream') ? blob.type : (contentType || (isImg ? 'image/png' : 'application/octet-stream'));
             const file = new File([blob], filename, { type: mimeType });
+            if (isDuplicatePendingAttachment(emailPendingAttachments, file)) {
+                showToast(`"${filename}" is already attached.`, true);
+                return;
+            }
             addEmailAttachment(file);
             showToast(`Attached ${filename}`, false);
         } else {
@@ -4589,10 +5521,13 @@ async function sendToCustomer(bypassDomainSafety = false) {
         Object.values(tagInputs).forEach(t => t && typeof t.commitPendingInput === 'function' && t.commitPendingInput());
     }
 
-    const emailContent = tiptapEditor ? tiptapEditor.getHTML() : '';
+    const emailContent = replyEditor ? replyEditor.getHTML() : '';
     const sendTo = document.getElementById('emailTo') ? document.getElementById('emailTo').value : '';
 
-    const isEditorEmpty = !emailContent || emailContent.trim() === '' || emailContent === '<p></p>' || emailContent === '<p><br></p>';
+    const editorEl = replyEditor && replyEditor.element;
+    const hasRichMedia = Boolean(editorEl && editorEl.querySelector('img, table, hr'));
+    const plainText = editorEl ? editorEl.textContent.replace(/\u00a0/g, ' ').trim() : '';
+    const isEditorEmpty = !emailContent || (!plainText && !hasRichMedia);
     if (isEditorEmpty) {
         alert('Please write a reply response before sending.');
         return;
@@ -4633,36 +5568,36 @@ async function sendToCustomer(bypassDomainSafety = false) {
 async function proceedWithSendToCustomer(forceNewEmail = false) {
     if (isTicketLocked || isSendingEmail) return;
 
-    await waitForPendingInlineUploads();
-
-    const emailContent = tiptapEditor ? tiptapEditor.getHTML() : '';
-    const assignedTo = document.getElementById('modal-assignment').value;
-    const sendTo = document.getElementById('emailTo').value;
-
     isSendingEmail = true;
     const btnSend = document.getElementById('btnSend');
     if (btnSend) btnSend.disabled = true;
 
-    const formData = new FormData();
-    formData.append('ticket_id', currentTicketIdStr);
-    formData.append('ai_response', emailContent);
-    formData.append('assigned_to', assignedTo);
-    formData.append('send_to', sendTo);
-    formData.append('cc', document.getElementById('emailCC') ? document.getElementById('emailCC').value : '');
-    formData.append('bcc', document.getElementById('emailBCC') ? document.getElementById('emailBCC').value : '');
-    formData.append('force_new_email', forceNewEmail ? 'true' : 'false');
-    if (selectedReplyMessageId && !String(selectedReplyMessageId).startsWith('sent_')) {
-        formData.append('parent_message_id', selectedReplyMessageId);
-    }
-
-    emailPendingAttachments.forEach((att, index) => {
-        formData.append(`attachment_${index}`, att.file);
-    });
-    formData.append('attachment_count', emailPendingAttachments.length);
-
     showSendingOverlay();
 
     try {
+        await waitForPendingInlineUploads();
+
+        const emailContent = replyEditor ? replyEditor.getHTML() : '';
+        const assignedTo = document.getElementById('modal-assignment').value;
+        const sendTo = document.getElementById('emailTo').value;
+
+        const formData = new FormData();
+        formData.append('ticket_id', currentTicketIdStr);
+        formData.append('ai_response', emailContent);
+        formData.append('assigned_to', assignedTo);
+        formData.append('send_to', sendTo);
+        formData.append('cc', document.getElementById('emailCC') ? document.getElementById('emailCC').value : '');
+        formData.append('bcc', document.getElementById('emailBCC') ? document.getElementById('emailBCC').value : '');
+        formData.append('force_new_email', forceNewEmail ? 'true' : 'false');
+        if (selectedReplyMessageId && !String(selectedReplyMessageId).startsWith('sent_')) {
+            formData.append('parent_message_id', selectedReplyMessageId);
+        }
+
+        emailPendingAttachments.forEach((att, index) => {
+            formData.append(`attachment_${index}`, att.file);
+        });
+        formData.append('attachment_count', emailPendingAttachments.length);
+
         const response = await fetch('/api/send_to_customer', {
             method: 'POST',
             body: formData
@@ -4672,8 +5607,6 @@ async function proceedWithSendToCustomer(forceNewEmail = false) {
 
         // Check if user confirmation is required (friendly inline banner, NO popup)
         if (data && data.requires_confirmation) {
-            hideSendingOverlay();
-            if (btnSend) btnSend.disabled = false;
             showNewEmailConfirmation(data.message);
             return;
         }
@@ -4685,9 +5618,8 @@ async function proceedWithSendToCustomer(forceNewEmail = false) {
 
         dismissNewEmailConfirmation();
         showToast('Email sent successfully! Ticket remains open.', false);
-        emailPendingAttachments = [];
+        clearEmailPendingAttachments();
         selectedReplyMessageId = null;
-        renderEmailAttachmentPreviews();
         loadTickets();
         
         // Refresh conversation thread in modal
@@ -4952,7 +5884,7 @@ async function unlinkDevOpsItem(workItemId) {
 
 // Bilal Khan (31/08/2026) Issue No  Sheet_Name  - DevOps Media Attachments & Inline Image Resizer Logic - start
 let devopsPendingAttachments = [];
-let activeTiptapImage = null;
+let activeEditorImage = null;
 
 function handleDevOpsFileSelect(e) {
     const files = e.target.files;
@@ -4963,10 +5895,17 @@ function handleDevOpsFileSelect(e) {
     e.target.value = '';
 }
 
+function clearDevOpsPendingAttachments() {
+    devopsPendingAttachments.forEach(item => {
+        if (item && item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+    });
+    devopsPendingAttachments = [];
+    renderDevOpsAttachmentPreviews();
+}
+
 function addDevOpsAttachment(file, uploadedUrl = null) {
     if (!file) return;
-    // Deduplication check
-    if (devopsPendingAttachments.some(a => a.name === file.name)) {
+    if (isDuplicatePendingAttachment(devopsPendingAttachments, file)) {
         showToast(`"${file.name}" is already attached.`, true);
         return;
     }
@@ -5095,10 +6034,6 @@ function populateDevOpsTicketChips() {
 
 async function importTicketAttachmentToDevOps(filename, msgId, attId, contentType) {
     if (!msgId || !attId) return;
-    if (devopsPendingAttachments.some(a => a.name === filename)) {
-        showToast(`"${filename}" is already attached.`, true);
-        return;
-    }
     try {
         const downloadUrl = `/api/view_attachment?message_id=${msgId}&attachment_id=${attId}&filename=${encodeURIComponent(filename)}&content_type=${encodeURIComponent(contentType || '')}`;
         const resp = await fetch(downloadUrl);
@@ -5107,6 +6042,10 @@ async function importTicketAttachmentToDevOps(filename, msgId, attId, contentTyp
             const isImg = (contentType && contentType.startsWith('image/')) || /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(filename);
             const mimeType = (blob.type && blob.type !== 'application/octet-stream') ? blob.type : (contentType || (isImg ? 'image/png' : 'application/octet-stream'));
             const file = new File([blob], filename, { type: mimeType });
+            if (isDuplicatePendingAttachment(devopsPendingAttachments, file)) {
+                showToast(`"${filename}" is already attached.`, true);
+                return;
+            }
             addDevOpsAttachment(file);
             showToast(`Attached ${filename}`, false);
         } else {
@@ -5119,8 +6058,8 @@ async function importTicketAttachmentToDevOps(filename, msgId, attId, contentTyp
 
 // Global Paste & Drag/Drop listener for DevOps Drawer
 document.addEventListener('DOMContentLoaded', () => {
-    if (window.TiptapModules && !tiptapEditor) {
-        initTiptapEditor();
+    if (window.RoosterModules && !replyEditor) {
+        initRichEditors();
     }
 
     // 1. Drag & Drop on DevOps Drawer Dropzone
@@ -5192,11 +6131,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!isDevOpsOpen && !isTicketOpen) return;
 
-        // If user is pasting inside an active contenteditable editor (Tiptap) or text input, let it handle inline pasting
+        // If user is pasting inside an active contenteditable rich editor or text input, let it handle inline pasting
         const target = e.target;
         if (target && (
-            target.closest('.tiptap-editor-element') ||
-            target.closest('.tiptap-wrapper') ||
+            target.closest('.rich-editor-surface') ||
+            target.closest('.rich-editor-wrapper') ||
             target.isContentEditable ||
             target.tagName === 'INPUT' ||
             target.tagName === 'TEXTAREA'
@@ -5207,17 +6146,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const imageFiles = extractClipboardImageFiles(e.clipboardData || window.clipboardData);
         if (imageFiles.length === 0) return;
 
-        const nowStr = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const rawBlob = imageFiles[0];
-        const file = new File([rawBlob], rawBlob.name || `screenshot_${nowStr}.png`, { type: rawBlob.type || 'image/png' });
+        const normalizedFiles = imageFiles.map(normalizeClipboardAttachmentFile);
 
         if (isDevOpsOpen && (!target || !target.closest('.email-composer'))) {
-            addDevOpsAttachment(file);
-            showToast('📷 Screenshot attached to work item files', false);
+            normalizedFiles.forEach(file => addDevOpsAttachment(file));
+            showToast(`📷 ${normalizedFiles.length > 1 ? `${normalizedFiles.length} screenshots` : 'Screenshot'} attached to work item files`, false);
             e.preventDefault();
         } else if (isTicketOpen && target && target.closest('.email-composer')) {
-            addEmailAttachment(file);
-            showToast('Screenshot attached to outbound email', false);
+            normalizedFiles.forEach(file => addEmailAttachment(file));
+            showToast(`${normalizedFiles.length > 1 ? `${normalizedFiles.length} screenshots` : 'Screenshot'} attached to outbound email`, false);
             e.preventDefault();
         }
     });
@@ -5225,40 +6162,44 @@ document.addEventListener('DOMContentLoaded', () => {
     // 3. Setup Draggable Left Resize Handle for DevOps Drawer
     setupDevOpsDrawerResizer();
 
-    // 4. Tiptap Image Interaction Click Handler
+    // Rich Editor Image Interaction Click Handler
+    const imageToolbar = document.getElementById('editorImageToolbar');
+    if (imageToolbar && imageToolbar.parentElement !== document.body) {
+        document.body.appendChild(imageToolbar);
+    }
+
     document.addEventListener('click', (e) => {
-        const toolbar = document.getElementById('tiptapImageToolbar');
+        const toolbar = document.getElementById('editorImageToolbar');
         if (!toolbar) return;
 
-        if (e.target && e.target.tagName === 'IMG' && e.target.closest('.tiptap-editor-element')) {
-            const img = e.target;
-            activeTiptapImage = img;
-            
-            // Remove active class from all other images
-            document.querySelectorAll('.tiptap-editor-element img.tiptap-image-active').forEach(el => el.classList.remove('tiptap-image-active'));
-            img.classList.add('tiptap-image-active');
+        const editorContainer = e.target && e.target.closest ? e.target.closest('.rich-editor-surface') : null;
+        const clickedImg = editorContainer
+            ? (e.target.tagName === 'IMG'
+                ? e.target
+                : (e.target.closest('span') ? e.target.closest('span').querySelector('img') : null))
+            : null;
 
-            // Position toolbar directly above the clicked image
+        if (clickedImg) {
+            const img = clickedImg;
+            activeEditorImage = img;
+            activeEditorWrapper = editorContainer._editorWrapper || null;
+            
+            document.querySelectorAll('.rich-editor-surface img.editor-image-active').forEach(el => el.classList.remove('editor-image-active'));
+            img.classList.add('editor-image-active');
+
             const rect = img.getBoundingClientRect();
-            toolbar.style.top = `${rect.top + window.scrollY - 10}px`;
-            toolbar.style.left = `${rect.left + window.scrollX + (rect.width / 2)}px`;
+            const clampedLeft = Math.max(120, Math.min(window.innerWidth - 120, rect.left + (rect.width / 2)));
+            const topPos = Math.max(48, rect.top - 10);
+            toolbar.style.top = `${topPos}px`;
+            toolbar.style.left = `${clampedLeft}px`;
             toolbar.classList.remove('d-none');
             
-            // Highlight active width preset if any
             const curWidth = img.style.width || '100%';
-            toolbar.querySelectorAll('.tiptap-img-btn[data-width]').forEach(btn => {
-                if (btn.getAttribute('data-width') === curWidth) {
-                    btn.classList.add('active');
-                } else {
-                    btn.classList.remove('active');
-                }
+            toolbar.querySelectorAll('.editor-img-btn[data-width]').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-width') === curWidth);
             });
-        } else if (!e.target.closest('#tiptapImageToolbar')) {
-            toolbar.classList.add('d-none');
-            if (activeTiptapImage) {
-                activeTiptapImage.classList.remove('tiptap-image-active');
-                activeTiptapImage = null;
-            }
+        } else if (!e.target.closest('#editorImageToolbar')) {
+            hideEditorImageToolbar();
         }
     });
 });
@@ -5303,57 +6244,128 @@ function setupDevOpsDrawerResizer() {
     });
 }
 
-// Inline Image Resizing & Alignment Toolbar Actions
-function setTiptapImageWidth(width) {
-    if (!activeTiptapImage) return;
-    if (width === 'auto') {
-        activeTiptapImage.style.width = 'auto';
-        activeTiptapImage.style.maxWidth = '100%';
-    } else {
-        activeTiptapImage.style.width = width;
-        activeTiptapImage.style.maxWidth = '100%';
-        activeTiptapImage.style.height = 'auto';
+function hideEditorImageToolbar() {
+    const toolbar = document.getElementById('editorImageToolbar');
+    if (toolbar) toolbar.classList.add('d-none');
+    if (activeEditorImage) {
+        activeEditorImage.classList.remove('editor-image-active');
+        activeEditorImage = null;
     }
-    
-    const toolbar = document.getElementById('tiptapImageToolbar');
-    if (toolbar) {
-        toolbar.querySelectorAll('.tiptap-img-btn[data-width]').forEach(btn => {
-            if (btn.getAttribute('data-width') === width) {
-                btn.classList.add('active');
-            } else {
-                btn.classList.remove('active');
+    activeEditorWrapper = null;
+}
+
+function mutateActiveImageInModel(mutator, changeSource = 'Format') {
+    if (!activeEditorImage || !activeEditorWrapper || !activeEditorWrapper.rooster) return false;
+    if (typeof activeEditorWrapper.rooster.formatContentModel !== 'function') return false;
+    const targetEl = activeEditorImage;
+    const targetSrc = targetEl.getAttribute('src') || targetEl.src || '';
+    let matchedByEl = false;
+    let fallbackMatch = null;
+    let updated = false;
+
+    activeEditorWrapper.rooster.formatContentModel((model) => {
+        walkContentModelGroup(model, {
+            onImage: (seg, block, sIdx) => {
+                if (seg.cachedElement === targetEl) {
+                    matchedByEl = true;
+                    updated = mutator(seg, block, sIdx) !== false;
+                } else if (!fallbackMatch && seg.src === targetSrc) {
+                    fallbackMatch = { seg, block, sIdx };
+                }
             }
         });
-        // Reposition toolbar to match new dimensions
-        const rect = activeTiptapImage.getBoundingClientRect();
-        toolbar.style.top = `${rect.top + window.scrollY - 10}px`;
-        toolbar.style.left = `${rect.left + window.scrollX + (rect.width / 2)}px`;
-    }
+        if (!matchedByEl && fallbackMatch) {
+            updated = mutator(fallbackMatch.seg, fallbackMatch.block, fallbackMatch.sIdx) !== false;
+        }
+        return updated;
+    }, { changeSource });
+
+    return updated;
 }
 
-function setTiptapImageAlign(align) {
-    if (!activeTiptapImage) return;
-    if (align === 'center') {
-        activeTiptapImage.style.display = 'block';
-        activeTiptapImage.style.marginLeft = 'auto';
-        activeTiptapImage.style.marginRight = 'auto';
-    } else if (align === 'right') {
-        activeTiptapImage.style.display = 'block';
-        activeTiptapImage.style.marginLeft = 'auto';
-        activeTiptapImage.style.marginRight = '0';
+// Inline Image Resizing & Alignment Toolbar Actions
+function setEditorImageWidth(width) {
+    if (!activeEditorImage) return;
+    const modelUpdated = mutateActiveImageInModel((seg) => {
+        seg.format = seg.format || {};
+        if (width === 'auto') {
+            seg.format.width = 'auto';
+            seg.format.maxWidth = '100%';
+            seg.format.height = undefined;
+        } else {
+            seg.format.width = width;
+            seg.format.maxWidth = '100%';
+            seg.format.height = 'auto';
+        }
+        return true;
+    }, 'Format');
+
+    if (width === 'auto') {
+        activeEditorImage.style.width = 'auto';
+        activeEditorImage.style.maxWidth = '100%';
     } else {
-        activeTiptapImage.style.display = 'block';
-        activeTiptapImage.style.marginLeft = '0';
-        activeTiptapImage.style.marginRight = 'auto';
+        activeEditorImage.style.width = width;
+        activeEditorImage.style.maxWidth = '100%';
+        activeEditorImage.style.height = 'auto';
+    }
+    if (!modelUpdated && activeEditorWrapper && activeEditorWrapper.rooster && typeof activeEditorWrapper.rooster.triggerContentChangedEvent === 'function') {
+        activeEditorWrapper.rooster.triggerContentChangedEvent('Format');
+    }
+
+    const toolbar = document.getElementById('editorImageToolbar');
+    if (toolbar) {
+        toolbar.querySelectorAll('.editor-img-btn[data-width]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-width') === width);
+        });
+        const rect = activeEditorImage.getBoundingClientRect();
+        const clampedLeft = Math.max(120, Math.min(window.innerWidth - 120, rect.left + (rect.width / 2)));
+        const topPos = Math.max(48, rect.top - 10);
+        toolbar.style.top = `${topPos}px`;
+        toolbar.style.left = `${clampedLeft}px`;
     }
 }
 
-function deleteTiptapActiveImage() {
-    if (!activeTiptapImage) return;
-    const toolbar = document.getElementById('tiptapImageToolbar');
-    if (toolbar) toolbar.classList.add('d-none');
-    activeTiptapImage.remove();
-    activeTiptapImage = null;
+function setEditorImageAlign(align) {
+    if (!activeEditorImage) return;
+    const marginLeft = (align === 'center' || align === 'right') ? 'auto' : '0';
+    const marginRight = (align === 'center' || align === 'left') ? 'auto' : '0';
+
+    const modelUpdated = mutateActiveImageInModel((seg) => {
+        seg.format = seg.format || {};
+        seg.format.display = 'block';
+        seg.format.marginLeft = marginLeft;
+        seg.format.marginRight = marginRight;
+        return true;
+    }, 'Format');
+
+    activeEditorImage.style.display = 'block';
+    activeEditorImage.style.marginLeft = marginLeft;
+    activeEditorImage.style.marginRight = marginRight;
+
+    if (!modelUpdated && activeEditorWrapper && activeEditorWrapper.rooster && typeof activeEditorWrapper.rooster.triggerContentChangedEvent === 'function') {
+        activeEditorWrapper.rooster.triggerContentChangedEvent('Format');
+    }
+}
+
+function deleteActiveEditorImage() {
+    if (!activeEditorImage) return;
+    const wrapper = activeEditorWrapper;
+    const targetImg = activeEditorImage;
+    const modelDeleted = mutateActiveImageInModel((_seg, block, sIdx) => {
+        if (block && Array.isArray(block.segments) && sIdx >= 0) {
+            block.segments.splice(sIdx, 1);
+            return true;
+        }
+        return false;
+    }, 'Format');
+
+    if (!modelDeleted) {
+        targetImg.remove();
+        if (wrapper && wrapper.rooster && typeof wrapper.rooster.triggerContentChangedEvent === 'function') {
+            wrapper.rooster.triggerContentChangedEvent('Format');
+        }
+    }
+    hideEditorImageToolbar();
     showToast('Image removed', false);
 }
 // Bilal Khan (31/08/2026) Issue No  Sheet_Name  - DevOps Media Attachments & Inline Image Resizer Logic - end
@@ -5387,7 +6399,7 @@ async function openDevOpsCreateDrawer(btn = null) {
         titleInput.value = subjectEl.textContent.trim();
     }
 
-    // 5. Pre-fill Description into Tiptap
+    // 5. Pre-fill Description into rich editor
     const activeTicket = currentTickets.find(t => t.id === currentTicketRow || t.ticket_id === currentTicketIdStr);
     const descHtml = activeTicket ? `
         <p><strong>Customer Reported:</strong></p>
@@ -5396,11 +6408,15 @@ async function openDevOpsCreateDrawer(btn = null) {
         <strong>Subject:</strong> ${escapeHtml(activeTicket.subject || '')}</p>
         <p></p>
     ` : '';
+    pendingDevOpsDescHtml = descHtml;
+    pendingDevOpsReproHtml = '';
     if (devopsDescEditor) {
         devopsDescEditor.commands.setContent(descHtml);
+        pendingDevOpsDescHtml = null;
     }
     if (devopsReproEditor) {
         devopsReproEditor.commands.setContent('');
+        pendingDevOpsReproHtml = null;
     }
 
     // 6. Pre-fill Tags
@@ -5410,8 +6426,7 @@ async function openDevOpsCreateDrawer(btn = null) {
     }
 
     // 7. Reset attachments
-    devopsPendingAttachments = [];
-    renderDevOpsAttachmentPreviews();
+    clearDevOpsPendingAttachments();
     populateDevOpsTicketChips();
 
     // 8. Placeholders for Selects while loading
@@ -5512,8 +6527,9 @@ async function onDevOpsProjectChange(projectName) {
 function closeDevOpsCreateDrawer() {
     const drawer = document.getElementById('devopsCreateDrawer');
     if (drawer) drawer.classList.remove('open');
-    devopsPendingAttachments = [];
-    renderDevOpsAttachmentPreviews();
+    clearDevOpsPendingAttachments();
+    pendingDevOpsDescHtml = null;
+    pendingDevOpsReproHtml = null;
     if (devopsDescEditor) devopsDescEditor.commands.setContent('');
     if (devopsReproEditor) devopsReproEditor.commands.setContent('');
 }
@@ -5654,7 +6670,9 @@ async function submitDevOpsCreate(e) {
 
         if (btn) btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Creating Work Item...';
 
-        // 2. Extract HTML contents from Tiptap editors
+        await waitForPendingInlineUploads();
+
+        // 2. Extract HTML contents from rich text editors
         const descContent = devopsDescEditor ? devopsDescEditor.getHTML() : '';
         const reproContent = devopsReproEditor ? devopsReproEditor.getHTML() : '';
 
@@ -5788,15 +6806,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         updateThemeButton(true);
     }
 
-    const attachmentInput = document.getElementById('attachmentInput');
-    if (attachmentInput) {
-        attachmentInput.addEventListener('change', (e) => {
-            const files = Array.from(e.target.files);
-            attachedFiles = [...attachedFiles, ...files];
-            updateAttachedFilesList();
-        });
-    }
-
     // Initialize Flatpickr date pickers
     if (typeof flatpickr !== 'undefined') {
         flatpickr("#fromDateInput", {
@@ -5810,9 +6819,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         initTimeLimitPicker();
     }
 
-    // Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Initialize Tiptap v2 Editor - start
-    initTiptapEditor();
-    // Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Initialize Tiptap v2 Editor - end
+    if (window.RoosterModules && !replyEditor) {
+        initRichEditors();
+    }
 
     await fetchContacts();
     await loadAssignableUsers();
@@ -6299,7 +7308,7 @@ socket.on('ticket_locked', (data) => {
             lockStatus.title = `Locked by ${lockUser}`;
             lockStatus.classList.add('active');
         }
-        if (typeof tiptapEditor !== 'undefined' && tiptapEditor) tiptapEditor.setEditable(false);
+        if (typeof replyEditor !== 'undefined' && replyEditor) replyEditor.setEditable(false);
         const btnSave = document.getElementById('btnSave');
         const btnSend = document.getElementById('btnSend');
         const statusSelect = document.getElementById('modal-status');
@@ -6324,7 +7333,7 @@ socket.on('ticket_unlocked', (data) => {
     if (currentTicketIdStr === data.ticket_id) {
         const lockStatus = document.getElementById('lockStatus');
         if (lockStatus) lockStatus.classList.remove('active');
-        if (typeof tiptapEditor !== 'undefined' && tiptapEditor) tiptapEditor.setEditable(true);
+        if (typeof replyEditor !== 'undefined' && replyEditor) replyEditor.setEditable(true);
         const btnSave = document.getElementById('btnSave');
         const btnSend = document.getElementById('btnSend');
         const statusSelect = document.getElementById('modal-status');

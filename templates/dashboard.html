@@ -11,10 +11,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/gridjs/dist/theme/mermaid.min.css" rel="stylesheet" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Dashboard Header & Shared Styles - start -->
     <link rel="stylesheet" href="{{ url_for('static', filename='shared/theme.css') }}?v=20260901_2">
     <link rel="stylesheet" href="{{ url_for('static', filename='shared/components.css') }}?v=20260901_2">
-    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard/dashboard.css') }}?v=20261203_reply_target">
+    <link rel="stylesheet" href="{{ url_for('static', filename='dashboard/dashboard.css') }}?v=20261204_rooster_clean">
     <script src="{{ url_for('static', filename='shared/theme.js') }}?v=20260901_2"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -22,9 +21,207 @@
 </head>
 
 <body>
+    {% macro outlook_ribbon(toolbar_id, image_input_id) %}
+    <div class="outlook-ribbon" id="{{ toolbar_id }}" role="toolbar" aria-label="Rich Text Formatting Ribbon">
+        <div class="ribbon-row">
+            <div class="ribbon-group">
+                <div class="ribbon-controls">
+                    <button type="button" class="toolbar-btn" data-action="undo" title="Undo (Ctrl+Z)"><i
+                            class="fa fa-undo"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="redo" title="Redo (Ctrl+Y)"><i
+                            class="fa fa-redo"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="clearFormat" title="Clear All Formatting"><i
+                            class="fa fa-eraser"></i></button>
+                </div>
+                <span class="ribbon-group-label">Undo</span>
+            </div>
+
+            <div class="ribbon-group">
+                <div class="ribbon-controls">
+                    <select class="ribbon-select ribbon-select-font" data-action="fontFamily" title="Font Family"
+                        aria-label="Font Family">
+                        <option value="">Font</option>
+                        <option value="Calibri, sans-serif">Calibri</option>
+                        <option value="'Segoe UI', sans-serif">Segoe UI</option>
+                        <option value="Arial, sans-serif">Arial</option>
+                        <option value="Verdana, sans-serif">Verdana</option>
+                        <option value="Georgia, serif">Georgia</option>
+                        <option value="'Times New Roman', serif">Times New Roman</option>
+                        <option value="Consolas, monospace">Consolas</option>
+                    </select>
+                    <select class="ribbon-select ribbon-select-size" data-action="fontSize" title="Font Size"
+                        aria-label="Font Size">
+                        <option value="">Size</option>
+                        <option value="10pt">10</option>
+                        <option value="11pt">11</option>
+                        <option value="12pt">12</option>
+                        <option value="14pt">14</option>
+                        <option value="16pt">16</option>
+                        <option value="18pt">18</option>
+                        <option value="20pt">20</option>
+                        <option value="24pt">24</option>
+                    </select>
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="bold" title="Bold (Ctrl+B)"><i
+                            class="fa fa-bold"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="italic" title="Italic (Ctrl+I)"><i
+                            class="fa fa-italic"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="underline" title="Underline (Ctrl+U)"><i
+                            class="fa fa-underline"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="strike" title="Strikethrough"><i
+                            class="fa fa-strikethrough"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="subscript" title="Subscript"><i
+                            class="fa fa-subscript"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="superscript" title="Superscript"><i
+                            class="fa fa-superscript"></i></button>
+                    <span class="toolbar-divider"></span>
+                    <div class="ribbon-popover-anchor">
+                        <button type="button" class="toolbar-btn toolbar-color-btn" data-popover-trigger="textColor"
+                            title="Font Color">
+                            <span class="color-btn-glyph">A</span>
+                            <span class="color-btn-bar" data-color-indicator="textColor"
+                                style="background-color: #d93025;"></span>
+                        </button>
+                        <div class="ribbon-popover d-none" data-popover-panel="textColor">
+                            <div class="ribbon-popover-title">Font Color</div>
+                            <div class="color-swatch-grid" data-color-grid="textColor"></div>
+                            <div class="ribbon-popover-footer">
+                                <label class="custom-color-label">
+                                    <span>More Colors...</span>
+                                    <input type="color" class="ribbon-color-input" data-custom-color="textColor"
+                                        value="#d93025">
+                                </label>
+                                <button type="button" class="ribbon-reset-btn"
+                                    data-reset-color="textColor">Default</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ribbon-popover-anchor">
+                        <button type="button" class="toolbar-btn toolbar-color-btn"
+                            data-popover-trigger="highlightColor" title="Text Highlight Color">
+                            <i class="fa fa-highlighter" style="font-size: 0.78rem;"></i>
+                            <span class="color-btn-bar" data-color-indicator="highlightColor"
+                                style="background-color: #fff176;"></span>
+                        </button>
+                        <div class="ribbon-popover d-none" data-popover-panel="highlightColor">
+                            <div class="ribbon-popover-title">Highlight Color</div>
+                            <div class="color-swatch-grid" data-color-grid="highlightColor"></div>
+                            <div class="ribbon-popover-footer">
+                                <label class="custom-color-label">
+                                    <span>Custom...</span>
+                                    <input type="color" class="ribbon-color-input" data-custom-color="highlightColor"
+                                        value="#fff176">
+                                </label>
+                                <button type="button" class="ribbon-reset-btn" data-reset-color="highlightColor">No
+                                    Color</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <span class="ribbon-group-label">Font</span>
+            </div>
+        </div>
+
+        <div class="ribbon-row">
+            <div class="ribbon-group">
+                <div class="ribbon-controls">
+                    <select class="ribbon-select ribbon-select-heading" data-action="heading"
+                        title="Text Style / Heading" aria-label="Text Style">
+                        <option value="0">Normal</option>
+                        <option value="1">Heading 1</option>
+                        <option value="2">Heading 2</option>
+                        <option value="3">Heading 3</option>
+                        <option value="4">Heading 4</option>
+                    </select>
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="bulletList" title="Bullets"><i
+                            class="fa fa-list-ul"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="orderedList" title="Numbering"><i
+                            class="fa fa-list-ol"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="outdent" title="Decrease Indent"><i
+                            class="fa fa-outdent"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="indent" title="Increase Indent"><i
+                            class="fa fa-indent"></i></button>
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="alignLeft" title="Align Left"><i
+                            class="fa fa-align-left"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="alignCenter" title="Center"><i
+                            class="fa fa-align-center"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="alignRight" title="Align Right"><i
+                            class="fa fa-align-right"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="alignJustify" title="Justify"><i
+                            class="fa fa-align-justify"></i></button>
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="blockquote" title="Quote"><i
+                            class="fa fa-quote-left"></i></button>
+                </div>
+                <span class="ribbon-group-label">Paragraph</span>
+            </div>
+
+            <div class="ribbon-group">
+                <div class="ribbon-controls">
+                    <button type="button" class="toolbar-btn" data-action="link" title="Insert Link"><i
+                            class="fa fa-link"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="image" title="Insert/Paste Image"><i
+                            class="fa fa-image"></i></button>
+                    <input type="file" id="{{ image_input_id }}" accept="image/*" style="display: none;">
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="inlineCode" title="Inline Code"><i
+                            class="fa fa-code"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="codeBlock" title="Insert Code Block"><i
+                            class="fa fa-file-code"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="hr" title="Insert Horizontal Line"><i
+                            class="fa fa-minus"></i></button>
+                    <div class="ribbon-popover-anchor">
+                        <button type="button" class="toolbar-btn" data-popover-trigger="tablePicker"
+                            title="Insert Table">
+                            <i class="fa fa-table"></i>
+                        </button>
+                        <div class="ribbon-popover table-picker-popover d-none" data-popover-panel="tablePicker">
+                            <div class="ribbon-popover-title" data-table-grid-label>Insert Table (3 &times; 3)</div>
+                            <div class="table-grid-selector" data-table-grid></div>
+                        </div>
+                    </div>
+                </div>
+                <span class="ribbon-group-label">Insert</span>
+            </div>
+
+            <div class="ribbon-group ribbon-group-context d-none" data-table-context-bar>
+                <div class="ribbon-controls">
+                    <button type="button" class="toolbar-btn" data-action="tableInsertAbove" title="Insert Row Above"><i
+                            class="fa fa-arrow-up"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="tableInsertBelow" title="Insert Row Below"><i
+                            class="fa fa-arrow-down"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="tableInsertLeft"
+                        title="Insert Column Left"><i class="fa fa-arrow-left"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="tableInsertRight"
+                        title="Insert Column Right"><i class="fa fa-arrow-right"></i></button>
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="tableMergeCells"
+                        title="Merge Selected Cells"><i class="fa fa-object-group"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="tableSplitCell" title="Split Cell"><i
+                            class="fa fa-object-ungroup"></i></button>
+                    <label class="toolbar-btn toolbar-cell-shade" title="Table Cell Shading">
+                        <i class="fa fa-fill-drip"></i>
+                        <input type="color" class="ribbon-cell-color-input" data-action="tableCellColor"
+                            value="#e8f1fa">
+                    </label>
+                    <span class="toolbar-divider"></span>
+                    <button type="button" class="toolbar-btn" data-action="tableDeleteRow" title="Delete Row"><i
+                            class="fa fa-minus-square"></i></button>
+                    <button type="button" class="toolbar-btn" data-action="tableDeleteColumn" title="Delete Column"><i
+                            class="fa fa-columns"></i></button>
+                    <button type="button" class="toolbar-btn text-danger" data-action="tableDelete"
+                        title="Delete Table"><i class="fa fa-trash-alt"></i></button>
+                </div>
+                <span class="ribbon-group-label">Table</span>
+            </div>
+        </div>
+    </div>
+    {% endmacro %}
     <!-- Theme toggle moved to header -->
 
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Dashboard Header & Vector Icons - start -->
+    <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Dashboard Header & Vector Icons - start -->
     <div class="app-header">
         <div class="app-header-container">
             <div class="app-header-brand">
@@ -32,13 +229,15 @@
                 <div>
                     <h1 class="app-header-title">Support Ticket Dashboard</h1>
                     <div class="app-header-subtitle">
-                        <i class="fa fa-circle-user me-1"></i> Signed in as <strong style="text-decoration: underline;">{{ user.username }}</strong> ({{
+                        <i class="fa fa-circle-user me-1"></i> Signed in as <strong
+                            style="text-decoration: underline;">{{ user.username }}</strong> ({{
                         'Administrator' if user.role == 'admin' else 'Support Staff' }})
                     </div>
                 </div>
             </div>
             <div class="app-header-actions">
-                <button class="theme-toggle" onclick="toggleTheme()" title="Toggle Light/Dark Mode" aria-label="Toggle Theme">
+                <button class="theme-toggle" onclick="toggleTheme()" title="Toggle Light/Dark Mode"
+                    aria-label="Toggle Theme">
                     <i id="theme-icon" class="fa fa-moon"></i>
                 </button>
                 <button onclick="showChangePasswordModal('{{ user.username }}')" class="app-btn-ghost">
@@ -55,7 +254,7 @@
             </div>
         </div>
     </div>
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Dashboard Header & Vector Icons - end -->
+    <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Standardized Dashboard Header & Vector Icons - end -->
 
     <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
         <div class="stat-card">
@@ -77,57 +276,92 @@
             <div class="search-box">
                 <i class="fa fa-search search-icon"></i>
                 <input type="search" id="search" name="search" autocomplete="off" role="searchbox"
-                    aria-label="Search tickets" placeholder="Search by email, subject, comment, assignee, coworker, or ticket ID...">
+                    aria-label="Search tickets"
+                    placeholder="Search by email, subject, comment, assignee, coworker, or ticket ID...">
             </div>
             <div class="filter-buttons">
-                <div class="pill-toggle" id="visibilityPill" data-active="{{ 'all' if user.role == 'admin' else 'mine' }}">
-                    <div class="pill-option {{ 'active' if user.role != 'admin' else '' }}" data-visibility="mine">My Tickets</div>
-                    <div class="pill-option {{ 'active' if user.role == 'admin' else '' }}" data-visibility="all">All Tickets</div>
+                <div class="pill-toggle" id="visibilityPill"
+                    data-active="{{ 'all' if user.role == 'admin' else 'mine' }}">
+                    <div class="pill-option {{ 'active' if user.role != 'admin' else '' }}" data-visibility="mine">My
+                        Tickets</div>
+                    <div class="pill-option {{ 'active' if user.role == 'admin' else '' }}" data-visibility="all">All
+                        Tickets</div>
                     <div class="pill-slider"></div>
                 </div>
                 <span class="filter-separator"></span>
 
                 <button class="filter-btn {{ 'active' if user.role != 'admin' else '' }}" data-filter="all">All</button>
-                <button class="filter-btn {{ 'active' if user.role == 'admin' else '' }}" data-filter="Open">Open</button>
+                <button class="filter-btn {{ 'active' if user.role == 'admin' else '' }}"
+                    data-filter="Open">Open</button>
                 <button class="filter-btn" data-filter="Closed">Closed</button>
 
                 <div class="combobox-wrapper filter-combobox-wrapper" id="filterAssignedWrapper">
                     <div class="combobox-input-group" title="Filter by Assignee">
                         <i class="fa fa-user combobox-icon"></i>
-                        <input type="text" id="filter-assigned-input" class="modal-action-select combobox-input filter-combobox-input" placeholder="Assignee..." autocomplete="off" onfocus="showFilterCombobox('assigned')" onclick="showFilterCombobox('assigned')" oninput="filterFilterCombobox('assigned')" onkeydown="handleFilterComboboxKeydown(event, 'assigned')" onblur="handleFilterComboboxBlur('assigned')">
-                        <button type="button" class="combobox-clear-btn filter-clear-btn" id="filter-assigned-clear" onmousedown="event.preventDefault(); clearFilterCombobox('assigned')" onclick="clearFilterCombobox('assigned')" title="Clear Assignee Filter"><i class="fa fa-times"></i></button>
+                        <input type="text" id="filter-assigned-input"
+                            class="modal-action-select combobox-input filter-combobox-input" placeholder="Assignee..."
+                            autocomplete="off" onfocus="showFilterCombobox('assigned')"
+                            onclick="showFilterCombobox('assigned')" oninput="filterFilterCombobox('assigned')"
+                            onkeydown="handleFilterComboboxKeydown(event, 'assigned')"
+                            onblur="handleFilterComboboxBlur('assigned')">
+                        <button type="button" class="combobox-clear-btn filter-clear-btn" id="filter-assigned-clear"
+                            onmousedown="event.preventDefault(); clearFilterCombobox('assigned')"
+                            onclick="clearFilterCombobox('assigned')" title="Clear Assignee Filter"><i
+                                class="fa fa-times"></i></button>
                     </div>
-                    <div class="combobox-dropdown filter-combobox-dropdown" id="filterAssignedDropdown" style="display:none;" onmousedown="event.preventDefault()"></div>
+                    <div class="combobox-dropdown filter-combobox-dropdown" id="filterAssignedDropdown"
+                        style="display:none;" onmousedown="event.preventDefault()"></div>
                 </div>
 
                 <div class="combobox-wrapper filter-combobox-wrapper" id="filterCoworkerWrapper">
                     <div class="combobox-input-group" title="Filter by Co-Worker">
                         <i class="fa fa-user-friends combobox-icon"></i>
-                        <input type="text" id="filter-coworker-input" class="modal-action-select combobox-input filter-combobox-input" placeholder="Co-Worker..." autocomplete="off" onfocus="showFilterCombobox('coworker')" onclick="showFilterCombobox('coworker')" oninput="filterFilterCombobox('coworker')" onkeydown="handleFilterComboboxKeydown(event, 'coworker')" onblur="handleFilterComboboxBlur('coworker')">
-                        <button type="button" class="combobox-clear-btn filter-clear-btn" id="filter-coworker-clear" onmousedown="event.preventDefault(); clearFilterCombobox('coworker')" onclick="clearFilterCombobox('coworker')" title="Clear Co-Worker Filter"><i class="fa fa-times"></i></button>
+                        <input type="text" id="filter-coworker-input"
+                            class="modal-action-select combobox-input filter-combobox-input" placeholder="Co-Worker..."
+                            autocomplete="off" onfocus="showFilterCombobox('coworker')"
+                            onclick="showFilterCombobox('coworker')" oninput="filterFilterCombobox('coworker')"
+                            onkeydown="handleFilterComboboxKeydown(event, 'coworker')"
+                            onblur="handleFilterComboboxBlur('coworker')">
+                        <button type="button" class="combobox-clear-btn filter-clear-btn" id="filter-coworker-clear"
+                            onmousedown="event.preventDefault(); clearFilterCombobox('coworker')"
+                            onclick="clearFilterCombobox('coworker')" title="Clear Co-Worker Filter"><i
+                                class="fa fa-times"></i></button>
                     </div>
-                    <div class="combobox-dropdown filter-combobox-dropdown" id="filterCoworkerDropdown" style="display:none;" onmousedown="event.preventDefault()"></div>
+                    <div class="combobox-dropdown filter-combobox-dropdown" id="filterCoworkerDropdown"
+                        style="display:none;" onmousedown="event.preventDefault()"></div>
                 </div>
 
                 <div class="combobox-wrapper filter-combobox-wrapper" id="filterCustomerWrapper">
                     <div class="combobox-input-group" title="Filter by Customer">
                         <i class="fa fa-envelope combobox-icon"></i>
-                        <input type="text" id="filter-customer-input" class="modal-action-select combobox-input filter-combobox-input" placeholder="Customer..." autocomplete="off" onfocus="showFilterCombobox('customer')" onclick="showFilterCombobox('customer')" oninput="filterFilterCombobox('customer')" onkeydown="handleFilterComboboxKeydown(event, 'customer')" onblur="handleFilterComboboxBlur('customer')">
-                        <button type="button" class="combobox-clear-btn filter-clear-btn" id="filter-customer-clear" onmousedown="event.preventDefault(); clearFilterCombobox('customer')" onclick="clearFilterCombobox('customer')" title="Clear Customer Filter"><i class="fa fa-times"></i></button>
+                        <input type="text" id="filter-customer-input"
+                            class="modal-action-select combobox-input filter-combobox-input" placeholder="Customer..."
+                            autocomplete="off" onfocus="showFilterCombobox('customer')"
+                            onclick="showFilterCombobox('customer')" oninput="filterFilterCombobox('customer')"
+                            onkeydown="handleFilterComboboxKeydown(event, 'customer')"
+                            onblur="handleFilterComboboxBlur('customer')">
+                        <button type="button" class="combobox-clear-btn filter-clear-btn" id="filter-customer-clear"
+                            onmousedown="event.preventDefault(); clearFilterCombobox('customer')"
+                            onclick="clearFilterCombobox('customer')" title="Clear Customer Filter"><i
+                                class="fa fa-times"></i></button>
                     </div>
-                    <div class="combobox-dropdown filter-combobox-dropdown" id="filterCustomerDropdown" style="display:none;" onmousedown="event.preventDefault()"></div>
+                    <div class="combobox-dropdown filter-combobox-dropdown" id="filterCustomerDropdown"
+                        style="display:none;" onmousedown="event.preventDefault()"></div>
                 </div>
 
                 <span class="filter-separator"></span>
 
                 <div class="filter-dropdown sort-dropdown-wrapper" id="sortFilterDropdown">
-                    <button type="button" class="filter-dropdown-btn sort-dropdown-btn" id="sortFilterBtn" onclick="toggleSortDropdown(event)" title="Sort Tickets">
+                    <button type="button" class="filter-dropdown-btn sort-dropdown-btn" id="sortFilterBtn"
+                        onclick="toggleSortDropdown(event)" title="Sort Tickets">
                         <span id="sortFilterText"><i class="fa fa-arrow-down-wide-short me-1"></i> Sort: Recent</span>
                         <span class="dropdown-arrow">▼</span>
                     </button>
                     <div class="filter-dropdown-content sort-dropdown-content" id="sortFilterContent">
-                        <div class="filter-dropdown-item selected" id="sortOptDefault" onclick="setSortMode('default', event)">
-                            <i class="fa fa-arrow-down-wide-short me-2" style="color: var(--accent);"></i> Recent Activity (Default)
+                        <div class="filter-dropdown-item selected" id="sortOptDefault"
+                            onclick="setSortMode('default', event)">
+                            <i class="fa fa-arrow-down-wide-short me-2" style="color: var(--accent);"></i> Recent
+                            Activity (Default)
                         </div>
                         <div class="filter-dropdown-item" id="sortOptDueAsc" onclick="setSortMode('due_asc', event)">
                             <i class="fa fa-clock me-2 text-warning"></i> Due Time (Urgent First)
@@ -136,7 +370,8 @@
                 </div>
 
                 <div class="date-filter-container">
-                    <select id="timeRangeSelect" class="filter-dropdown-btn" style="appearance: auto;" onchange="onTimeRangeChange()">
+                    <select id="timeRangeSelect" class="filter-dropdown-btn" style="appearance: auto;"
+                        onchange="onTimeRangeChange()">
                         <option value="all" selected>All Time</option>
                         <option value="today">Today</option>
                         <option value="week">This Week</option>
@@ -151,7 +386,8 @@
                     </div>
                 </div>
 
-                <button type="button" class="filter-dropdown-btn refresh-btn-icon" id="btnRefreshTickets" onclick="manualRefreshTickets()" title="Refreshed just now">
+                <button type="button" class="filter-dropdown-btn refresh-btn-icon" id="btnRefreshTickets"
+                    onclick="manualRefreshTickets()" title="Refreshed just now">
                     <i class="fa fa-sync-alt" id="refreshIcon"></i>
                 </button>
             </div>
@@ -172,71 +408,89 @@
                     <div class="modal-subject-wrapper" id="modalSubjectWrapper">
                         <h2 id="modal-subject" class="modal-subject-text"></h2>
                     </div>
-                    <div class="modal-secondary-subject" id="modalSecondarySubject" style="display: none;" title="Original Email Subject">
+                    <div class="modal-secondary-subject" id="modalSecondarySubject" style="display: none;"
+                        title="Original Email Subject">
                         <span class="subject-prefix">Subject:</span>
                         <span id="modalRawSubjectText"></span>
                     </div>
                     <div class="modal-running-title-bar" id="modalRunningTitleBar">
                         <div class="running-title-display-mode" id="runningTitleDisplayMode">
-                            <span class="running-title-badge" id="modalRunningTitleBadge" style="display: none;" title="Comment">
+                            <span class="running-title-badge" id="modalRunningTitleBadge" style="display: none;"
+                                title="Comment">
                                 <i class="fa fa-comment-dots comment-icon"></i>
                                 <span class="comment-label">Comment:</span>
                                 <span id="modalRunningTitleText"></span>
                             </span>
-                            <button type="button" class="btn-running-title-action btn-add-rt" id="btnAddRunningTitle" onclick="startRunningTitleEdit()" title="Add a running title to this ticket">
+                            <button type="button" class="btn-running-title-action btn-add-rt" id="btnAddRunningTitle"
+                                onclick="startRunningTitleEdit()" title="Add a running title to this ticket">
                                 <i class="fa fa-plus me-1"></i> Add Running Title
                             </button>
-                            <button type="button" class="btn-running-title-action btn-edit-rt" id="btnEditRunningTitle" style="display: none;" onclick="startRunningTitleEdit()" title="Edit running title">
+                            <button type="button" class="btn-running-title-action btn-edit-rt" id="btnEditRunningTitle"
+                                style="display: none;" onclick="startRunningTitleEdit()" title="Edit running title">
                                 <i class="fa fa-pencil"></i>
                             </button>
-                            <button type="button" class="btn-running-title-action btn-clear-rt" id="btnClearRunningTitle" style="display: none;" onclick="clearRunningTitle()" title="Remove running title">
+                            <button type="button" class="btn-running-title-action btn-clear-rt"
+                                id="btnClearRunningTitle" style="display: none;" onclick="clearRunningTitle()"
+                                title="Remove running title">
                                 <i class="fa fa-times"></i>
                             </button>
                         </div>
                         <div class="running-title-edit-mode" id="runningTitleEditMode" style="display: none;">
                             <div class="running-title-input-group">
                                 <i class="fa fa-comment-dots running-title-input-icon"></i>
-                                <input type="text" id="modalRunningTitleInput" class="running-title-input" placeholder="Enter running title..." maxlength="150" onkeydown="handleRunningTitleKeydown(event)">
-                                <button type="button" class="btn-rt-save" onclick="saveRunningTitle()" title="Save (Enter)"><i class="fa fa-check"></i></button>
-                                <button type="button" class="btn-rt-cancel" onclick="cancelRunningTitleEdit()" title="Cancel (Esc)"><i class="fa fa-times"></i></button>
+                                <input type="text" id="modalRunningTitleInput" class="running-title-input"
+                                    placeholder="Enter running title..." maxlength="150"
+                                    onkeydown="handleRunningTitleKeydown(event)">
+                                <button type="button" class="btn-rt-save" onclick="saveRunningTitle()"
+                                    title="Save (Enter)"><i class="fa fa-check"></i></button>
+                                <button type="button" class="btn-rt-cancel" onclick="cancelRunningTitleEdit()"
+                                    title="Cancel (Esc)"><i class="fa fa-times"></i></button>
                             </div>
                         </div>
                     </div>
                 </div>
 
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Open Ticket Modal & Composer - start -->
-                <div id="lockStatus" class="lock-status" style="margin-right: 1rem;"><i class="fa fa-lock me-1"></i> Locked by another user</div>
+                <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Open Ticket Modal & Composer - start -->
+                <div id="lockStatus" class="lock-status" style="margin-right: 1rem;"><i class="fa fa-lock me-1"></i>
+                    Locked by another user</div>
 
                 <!-- Unified Open Ticket Action Toolbar in Header -->
                 <div class="modal-header-toolbar">
                     <!-- Floating Azure DevOps Header Dropdown Menu -->
                     <div class="devops-dropdown-wrapper" style="position: relative;">
-                        <button type="button" class="modal-action-btn devops-header-btn" id="btnHeaderDevOps" onclick="toggleDevOpsDropdown(event)"
-                            title="Azure DevOps Menu">
+                        <button type="button" class="modal-action-btn devops-header-btn" id="btnHeaderDevOps"
+                            onclick="toggleDevOpsDropdown(event)" title="Azure DevOps Menu">
                             <i class="fa fa-code-branch devops-btn-icon" style="color: var(--info);"></i>
                             <span>Azure DevOps</span>
                             <span class="devops-count-pill" id="headerDevOpsBadge">0</span>
                             <span class="dropdown-chevron">▾</span>
                         </button>
 
-                        <div class="devops-dropdown-menu d-none" id="devopsDropdownMenu" onclick="event.stopPropagation()">
+                        <div class="devops-dropdown-menu d-none" id="devopsDropdownMenu"
+                            onclick="event.stopPropagation()">
                             <div class="devops-dropdown-header">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="fa fa-code-branch" style="color: var(--info); font-size: 1rem;"></i>
-                                    <strong style="font-size: 0.88rem; color: var(--text-primary);">Azure DevOps</strong>
+                                    <strong style="font-size: 0.88rem; color: var(--text-primary);">Azure
+                                        DevOps</strong>
                                     <span class="badge bg-secondary" id="devopsCountBadge">0</span>
                                 </div>
                                 <div class="devops-header-actions" id="devopsHeaderActions">
-                                    <button type="button" class="btn btn-sm btn-outline-primary devops-action-btn" onclick="openDevOpsCreateDrawer(this)" title="Create new Work Item">
+                                    <button type="button" class="btn btn-sm btn-outline-primary devops-action-btn"
+                                        onclick="openDevOpsCreateDrawer(this)" title="Create new Work Item">
                                         <i class="fa fa-plus"></i> Create New
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary devops-action-btn" onclick="toggleDevOpsLinkInput()" title="Link existing Work Item ID">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary devops-action-btn"
+                                        onclick="toggleDevOpsLinkInput()" title="Link existing Work Item ID">
                                         <i class="fa fa-link"></i> Link
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger devops-action-btn d-none" id="devopsUnlinkHeaderBtn" onclick="promptUnlinkDevOpsItem()" title="Unlink work items">
+                                    <button type="button" class="btn btn-sm btn-outline-danger devops-action-btn d-none"
+                                        id="devopsUnlinkHeaderBtn" onclick="promptUnlinkDevOpsItem()"
+                                        title="Unlink work items">
                                         <i class="fa fa-unlink"></i> Unlink
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary devops-action-btn" onclick="loadLinkedDevOpsItems(currentTicketIdStr)" title="Refresh">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary devops-action-btn"
+                                        onclick="loadLinkedDevOpsItems(currentTicketIdStr)" title="Refresh">
                                         <i class="fa fa-sync-alt" id="devopsRefreshIcon"></i>
                                     </button>
                                 </div>
@@ -244,9 +498,12 @@
                             <div class="devops-dropdown-body" id="devopsDropdownBody">
                                 <!-- Inline Link ID Row -->
                                 <div class="devops-link-row d-none" id="devopsLinkRow">
-                                    <input type="text" id="devopsLinkIdInput" placeholder="Work Item #ID (e.g. 1234)" class="form-control form-control-sm">
-                                    <button type="button" class="btn btn-sm btn-primary" onclick="submitDevOpsLink()">Link</button>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleDevOpsLinkInput()">Cancel</button>
+                                    <input type="text" id="devopsLinkIdInput" placeholder="Work Item #ID (e.g. 1234)"
+                                        class="form-control form-control-sm">
+                                    <button type="button" class="btn btn-sm btn-primary"
+                                        onclick="submitDevOpsLink()">Link</button>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                                        onclick="toggleDevOpsLinkInput()">Cancel</button>
                                 </div>
                                 <div class="devops-items-list" id="devopsItemsList">
                                     <!-- Dynamic Zero Page or Cards -->
@@ -255,13 +512,14 @@
                         </div>
                     </div>
 
-                    <button type="button" class="modal-action-btn modal-btn-take" id="btnTakeTicket" onclick="takeTicket()"
-                        title="Assign this ticket to yourself">
+                    <button type="button" class="modal-action-btn modal-btn-take" id="btnTakeTicket"
+                        onclick="takeTicket()" title="Assign this ticket to yourself">
                         <i class="fa fa-user-check me-1"></i> Take Ticket
                     </button>
 
                     <div class="status-select-container">
-                        <select id="modal-status" class="modal-action-select modal-status-select" onchange="changeTicketStatus()" title="Ticket Status">
+                        <select id="modal-status" class="modal-action-select modal-status-select"
+                            onchange="changeTicketStatus()" title="Ticket Status">
                             <option value="Open">Open</option>
                             <option value="Review">Review</option>
                             <option value="Ignore">Ignore</option>
@@ -281,46 +539,72 @@
                     <div class="combobox-wrapper" id="assignedToComboboxWrapper">
                         <div class="combobox-input-group" title="Primary Assignee">
                             <i class="fa fa-user combobox-icon"></i>
-                            <input type="text" id="modal-assigned-input" class="modal-action-select combobox-input" placeholder="Assignee..." autocomplete="off" onfocus="showComboboxDropdown('assigned_to')" onclick="showComboboxDropdown('assigned_to')" oninput="filterComboboxUsers('assigned_to')" onkeydown="handleComboboxKeydown(event, 'assigned_to')" onblur="handleComboboxBlur('assigned_to')">
-                            <button type="button" class="combobox-clear-btn" onmousedown="event.preventDefault(); clearCombobox('assigned_to')" onclick="clearCombobox('assigned_to')" title="Unassign"><i class="fa fa-times"></i></button>
+                            <input type="text" id="modal-assigned-input" class="modal-action-select combobox-input"
+                                placeholder="Assignee..." autocomplete="off"
+                                onfocus="showComboboxDropdown('assigned_to')"
+                                onclick="showComboboxDropdown('assigned_to')"
+                                oninput="filterComboboxUsers('assigned_to')"
+                                onkeydown="handleComboboxKeydown(event, 'assigned_to')"
+                                onblur="handleComboboxBlur('assigned_to')">
+                            <button type="button" class="combobox-clear-btn"
+                                onmousedown="event.preventDefault(); clearCombobox('assigned_to')"
+                                onclick="clearCombobox('assigned_to')" title="Unassign"><i
+                                    class="fa fa-times"></i></button>
                         </div>
-                        <div class="combobox-dropdown" id="assignedToDropdown" style="display:none;" onmousedown="event.preventDefault()"></div>
+                        <div class="combobox-dropdown" id="assignedToDropdown" style="display:none;"
+                            onmousedown="event.preventDefault()"></div>
                     </div>
 
                     <!-- Co-Worker Combobox -->
                     <div class="combobox-wrapper" id="coworkerComboboxWrapper">
                         <div class="combobox-input-group" title="Co-Worker Collaborator">
                             <i class="fa fa-user-friends combobox-icon"></i>
-                            <input type="text" id="modal-coworker-input" class="modal-action-select combobox-input" placeholder="Co-Worker..." autocomplete="off" onfocus="showComboboxDropdown('co_worker')" onclick="showComboboxDropdown('co_worker')" oninput="filterComboboxUsers('co_worker')" onkeydown="handleComboboxKeydown(event, 'co_worker')" onblur="handleComboboxBlur('co_worker')">
-                            <button type="button" class="combobox-clear-btn" onmousedown="event.preventDefault(); clearCombobox('co_worker')" onclick="clearCombobox('co_worker')" title="Remove Co-Worker"><i class="fa fa-times"></i></button>
+                            <input type="text" id="modal-coworker-input" class="modal-action-select combobox-input"
+                                placeholder="Co-Worker..." autocomplete="off"
+                                onfocus="showComboboxDropdown('co_worker')" onclick="showComboboxDropdown('co_worker')"
+                                oninput="filterComboboxUsers('co_worker')"
+                                onkeydown="handleComboboxKeydown(event, 'co_worker')"
+                                onblur="handleComboboxBlur('co_worker')">
+                            <button type="button" class="combobox-clear-btn"
+                                onmousedown="event.preventDefault(); clearCombobox('co_worker')"
+                                onclick="clearCombobox('co_worker')" title="Remove Co-Worker"><i
+                                    class="fa fa-times"></i></button>
                         </div>
-                        <div class="combobox-dropdown" id="coworkerDropdown" style="display:none;" onmousedown="event.preventDefault()"></div>
+                        <div class="combobox-dropdown" id="coworkerDropdown" style="display:none;"
+                            onmousedown="event.preventDefault()"></div>
                     </div>
 
                     <!-- Unified Co-Worker Due In & Calendar -->
                     <div class="combobox-wrapper" id="timeLimitComboboxWrapper" style="position: relative;">
                         <div class="combobox-input-group" title="Co-Worker Due In (Presets + Calendar)">
                             <i class="fa fa-clock combobox-icon" id="timeLimitIcon"></i>
-                            <input type="text" id="modal-coworker-timelimit" class="modal-action-select combobox-input timelimit-unified-input" placeholder="Due In..." readonly onclick="handleTimeLimitWidgetClick(event)">
-                            <button type="button" class="combobox-clear-btn" id="timelimitClearBtn" onclick="clearTimeLimit()" title="Clear Due In"><i class="fa fa-times"></i></button>
+                            <input type="text" id="modal-coworker-timelimit"
+                                class="modal-action-select combobox-input timelimit-unified-input"
+                                placeholder="Due In..." readonly onclick="handleTimeLimitWidgetClick(event)">
+                            <button type="button" class="combobox-clear-btn" id="timelimitClearBtn"
+                                onclick="clearTimeLimit()" title="Clear Due In"><i class="fa fa-times"></i></button>
                         </div>
 
                         <!-- Audio/Timer Style Dropdown Menu -->
-                        <div class="timer-action-menu" id="timerActionMenu" style="display: none;" onclick="event.stopPropagation()">
+                        <div class="timer-action-menu" id="timerActionMenu" style="display: none;"
+                            onclick="event.stopPropagation()">
                             <div class="timer-menu-header">
                                 <div class="timer-menu-label"><i class="fa fa-clock me-1"></i> Target Deadline</div>
                                 <div class="timer-menu-deadline" id="timerMenuDeadlineText">--</div>
                             </div>
                             <div class="timer-menu-options">
-                                <button type="button" class="timer-menu-btn" id="btnTimerTogglePause" onclick="togglePauseTimer()" title="Pause or Resume Timer">
+                                <button type="button" class="timer-menu-btn" id="btnTimerTogglePause"
+                                    onclick="togglePauseTimer()" title="Pause or Resume Timer">
                                     <i class="fa fa-pause" id="timerPausePlayIcon"></i>
                                     <span id="timerPausePlayText">Pause</span>
                                 </button>
-                                <button type="button" class="timer-menu-btn" onclick="stopTimerFromMenu()" title="Stop and Clear Timer">
+                                <button type="button" class="timer-menu-btn" onclick="stopTimerFromMenu()"
+                                    title="Stop and Clear Timer">
                                     <i class="fa fa-stop"></i>
                                     <span>Stop</span>
                                 </button>
-                                <button type="button" class="timer-menu-btn" onclick="resetTimerFromMenu()" title="Reset / Change Due In">
+                                <button type="button" class="timer-menu-btn" onclick="resetTimerFromMenu()"
+                                    title="Reset / Change Due In">
                                     <i class="fa fa-redo"></i>
                                     <span>Reset</span>
                                 </button>
@@ -328,21 +612,27 @@
                         </div>
                     </div>
 
-                    <button type="button" class="modal-action-btn modal-close-btn" onclick="closeModal()" title="Close (ESC)">
+                    <button type="button" class="modal-action-btn modal-close-btn" onclick="closeModal()"
+                        title="Close (ESC)">
                         <i class="fa fa-times"></i>
                     </button>
                 </div>
 
             </div>
 
-            <div class="modal-layout">
-                <div class="modal-left-panel">
+            <div class="modal-layout" id="ticketModalLayout">
+                <div class="modal-left-panel" id="leftPanel">
+                    <button type="button" class="left-panel-toggle-btn" onclick="toggleComposerFullscreen()"
+                        title="Show Ticket & Conversation"><i class="fa fa-chevron-right"></i></button>
                     <div class="info-section">
                         <div class="info-section-header">
-                            <h3 class="mb-0"><i class="fa fa-envelope-open-text me-2 text-success"></i> Ticket Information</h3>
-                            <button type="button" class="btn-merge-ticket" id="btnMergeTicket" onclick="openMergeModal()" title="Merge this ticket into an existing ticket">
+                            <h3 class="mb-0"><i class="fa fa-envelope-open-text me-2 text-success"></i> Ticket
+                                Information</h3>
+                            <button type="button" class="btn-merge-ticket" id="btnMergeTicket"
+                                onclick="openMergeModal()" title="Merge this ticket into an existing ticket">
                                 <i class="fa fa-code-merge me-1"></i> Merge Ticket
-                                <span class="merge-suggestion-badge" id="mergeSuggestionBadge" style="display: none;">0</span>
+                                <span class="merge-suggestion-badge" id="mergeSuggestionBadge"
+                                    style="display: none;">0</span>
                             </button>
                         </div>
                         <div class="info-item">
@@ -360,15 +650,18 @@
                         </div>
                         <div class="info-item" id="info-running-title-row">
                             <strong>Running Title:</strong>
-                            <span id="modal-info-running-title" style="color: var(--text-primary); font-weight: 500;">None</span>
+                            <span id="modal-info-running-title"
+                                style="color: var(--text-primary); font-weight: 500;">None</span>
                         </div>
                         <div class="info-item" id="info-coworker-row">
                             <strong>Co-Worker:</strong>
-                            <span id="modal-info-coworker" style="color: var(--text-primary); font-weight: 500;">None</span>
+                            <span id="modal-info-coworker"
+                                style="color: var(--text-primary); font-weight: 500;">None</span>
                         </div>
                         <div class="info-item" id="info-timelimit-row">
                             <strong>Due In:</strong>
-                            <span id="modal-info-timelimit" style="color: var(--text-primary); font-weight: 500;">None</span>
+                            <span id="modal-info-timelimit"
+                                style="color: var(--text-primary); font-weight: 500;">None</span>
                         </div>
                     </div>
 
@@ -383,36 +676,52 @@
                 </div>
 
                 <div class="modal-right-panel" id="rightPanel">
-                    <button class="panel-toggle-btn" onclick="toggleRightPanel()" title="Toggle Reply Panel"><i class="fa fa-chevron-left"></i></button>
+                    <button class="panel-toggle-btn" onclick="toggleRightPanel()" title="Toggle Reply Panel"><i
+                            class="fa fa-chevron-left"></i></button>
 
                     <div class="email-composer">
                         <div class="email-composer-header">
-                            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-                                <h4 style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary);"><i class="fa fa-paper-plane me-2 text-primary"></i> Reply Composer</h4>
-                                <button class="header-collapse-btn" onclick="toggleRightPanel()" title="Collapse Panel"><i class="fa fa-chevron-right"></i></button>
+                            <div
+                                style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding-right: 4.5rem;">
+                                <h4
+                                    style="margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--text-primary);">
+                                    <i class="fa fa-paper-plane me-2 text-primary"></i> Reply Composer</h4>
+                                <div class="composer-header-actions">
+                                    <button type="button" class="header-collapse-btn header-fullscreen-btn"
+                                        id="btnComposerFullscreen" onclick="toggleComposerFullscreen()"
+                                        title="Fullscreen Reply Composer"><i class="fa fa-expand"></i></button>
+                                    <button type="button" class="header-collapse-btn" onclick="toggleRightPanel()"
+                                        title="Collapse Panel"><i class="fa fa-chevron-right"></i></button>
+                                </div>
                             </div>
                             <div id="replyTargetContextBar" class="reply-target-context-bar d-none"></div>
 
                             <div class="composer-field" style="margin-top: 0.75rem;">
                                 <label>To:</label>
-                                <div class="email-bubble-container" id="emailToContainer" onclick="focusBubbleInput('emailTo')">
-                                    <input type="text" class="bubble-inline-input" id="emailToInput" placeholder="Add recipient..." autocomplete="off">
+                                <div class="email-bubble-container" id="emailToContainer"
+                                    onclick="focusBubbleInput('emailTo')">
+                                    <input type="text" class="bubble-inline-input" id="emailToInput"
+                                        placeholder="Add recipient..." autocomplete="off">
                                 </div>
                                 <input type="hidden" id="emailTo" name="send_to">
                                 <div id="suggestionsTo" class="autocomplete-suggestions"></div>
                             </div>
                             <div class="composer-field hidden" id="ccField">
                                 <label>CC:</label>
-                                <div class="email-bubble-container" id="emailCcContainer" onclick="focusBubbleInput('emailCC')">
-                                    <input type="text" class="bubble-inline-input" id="emailCcInput" placeholder="Add CC..." autocomplete="off">
+                                <div class="email-bubble-container" id="emailCcContainer"
+                                    onclick="focusBubbleInput('emailCC')">
+                                    <input type="text" class="bubble-inline-input" id="emailCcInput"
+                                        placeholder="Add CC..." autocomplete="off">
                                 </div>
                                 <input type="hidden" id="emailCC" name="cc">
                                 <div id="suggestionsCC" class="autocomplete-suggestions"></div>
                             </div>
                             <div class="composer-field hidden" id="bccField">
                                 <label>BCC:</label>
-                                <div class="email-bubble-container" id="emailBccContainer" onclick="focusBubbleInput('emailBCC')">
-                                    <input type="text" class="bubble-inline-input" id="emailBccInput" placeholder="Add BCC..." autocomplete="off">
+                                <div class="email-bubble-container" id="emailBccContainer"
+                                    onclick="focusBubbleInput('emailBCC')">
+                                    <input type="text" class="bubble-inline-input" id="emailBccInput"
+                                        placeholder="Add BCC..." autocomplete="off">
                                 </div>
                                 <input type="hidden" id="emailBCC" name="bcc">
                                 <div id="suggestionsBCC" class="autocomplete-suggestions"></div>
@@ -423,34 +732,21 @@
                             </div>
                         </div>
 
-                        <!-- Tiptap v2 Rich Text Editor with Visual Icon Toolbar -->
-                        <div class="tiptap-wrapper" style="border: 1.5px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--input-bg); margin-top: 0.75rem;">
-                            <div class="tiptap-toolbar" id="tiptapToolbar" style="background: var(--bg-primary); border-bottom: 1px solid var(--border-color); padding: 0.35rem 0.5rem; display: flex; flex-wrap: wrap; gap: 0.3rem;">
-                                <button type="button" class="toolbar-btn" data-action="bold" title="Bold (Ctrl+B)"><i class="fa fa-bold"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="italic" title="Italic (Ctrl+I)"><i class="fa fa-italic"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="underline" title="Underline (Ctrl+U)"><i class="fa fa-underline"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="strike" title="Strikethrough"><i class="fa fa-strikethrough"></i></button>
-                                <span class="toolbar-divider" style="width: 1px; height: 18px; background: var(--border-color); margin: 0 0.25rem;"></span>
-                                <button type="button" class="toolbar-btn" data-action="bulletList" title="Bullet List"><i class="fa fa-list-ul"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="orderedList" title="Numbered List"><i class="fa fa-list-ol"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="blockquote" title="Quote"><i class="fa fa-quote-left"></i></button>
-                                <span class="toolbar-divider" style="width: 1px; height: 18px; background: var(--border-color); margin: 0 0.25rem;"></span>
-                                <button type="button" class="toolbar-btn" data-action="link" title="Insert Link"><i class="fa fa-link"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="image" title="Insert/Paste Image"><i class="fa fa-image"></i></button>
-                                <input type="file" id="tiptapImageInput" accept="image/*" style="display: none;">
-                                <span class="toolbar-divider" style="width: 1px; height: 18px; background: var(--border-color); margin: 0 0.25rem;"></span>
-                                <button type="button" class="toolbar-btn" data-action="undo" title="Undo (Ctrl+Z)"><i class="fa fa-undo"></i></button>
-                                <button type="button" class="toolbar-btn" data-action="redo" title="Redo (Ctrl+Y)"><i class="fa fa-redo"></i></button>
+                        <div class="rich-editor-wrapper">
+                            {{ outlook_ribbon('replyEditorToolbar', 'replyEditorImageInput') }}
+                            <div id="replyEditor" class="rich-editor-surface"
+                                style="min-height: 190px; overflow-y: auto; color: var(--text-primary); font-size: 0.92rem;">
                             </div>
-                            <div id="tiptapEditor" class="tiptap-editor-element" style="min-height: 180px; overflow-y: auto; color: var(--text-primary); font-size: 0.92rem;"></div>
                         </div>
 
                         <div class="mb-3 mt-3">
-                            <label class="form-label small fw-bold d-flex justify-content-between align-items-center mb-1">
+                            <label
+                                class="form-label small fw-bold d-flex justify-content-between align-items-center mb-1">
                                 <span><i class="fa fa-paperclip me-1"></i> Outbound Email Attachments</span>
-                                <span class="text-muted fw-normal" style="font-size: 0.75rem;">Drag & drop or browse</span>
+                                <span class="text-muted fw-normal" style="font-size: 0.75rem;">Drag & drop or
+                                    browse</span>
                             </label>
-                            
+
                             <!-- Quick Ticket Attachments Chips for Reply -->
                             <div id="emailTicketAttachmentChips" class="devops-ticket-chips mb-2 d-none">
                                 <span class="text-muted small me-1">From Thread:</span>
@@ -458,11 +754,14 @@
                             </div>
 
                             <!-- Drag & Drop Zone -->
-                            <div class="devops-dropzone" id="emailAttachmentDropzone" onclick="document.getElementById('emailAttachmentFileInput').click()">
-                                <input type="file" id="emailAttachmentFileInput" multiple class="d-none" onchange="handleEmailFileSelect(event)">
+                            <div class="devops-dropzone" id="emailAttachmentDropzone"
+                                onclick="document.getElementById('emailAttachmentFileInput').click()">
+                                <input type="file" id="emailAttachmentFileInput" multiple class="d-none"
+                                    onchange="handleEmailFileSelect(event)">
                                 <div class="devops-dropzone-content">
                                     <i class="fa fa-cloud-upload-alt devops-dropzone-icon"></i>
-                                    <span class="devops-dropzone-text"><strong>Click to browse</strong> or drag & drop files here</span>
+                                    <span class="devops-dropzone-text"><strong>Click to browse</strong> or drag & drop
+                                        files here</span>
                                     <span class="devops-dropzone-sub">PDFs, Images, Excel, Logs, Documents</span>
                                 </div>
                             </div>
@@ -472,34 +771,45 @@
                         </div>
 
                         <!-- Non-blocking warning when an internal-only bubble is manually selected as reply target -->
-                        <div id="internalReplyWarningBanner" class="internal-reply-warning-banner d-none mt-2 mb-2 p-2 px-3">
+                        <div id="internalReplyWarningBanner"
+                            class="internal-reply-warning-banner d-none mt-2 mb-2 p-2 px-3">
                             <div class="d-flex align-items-start gap-2">
                                 <i class="fa fa-triangle-exclamation text-warning mt-1"></i>
                                 <div class="flex-grow-1">
                                     <span class="internal-reply-warning-text">
-                                        This email is internal-only. Replying on it will quote its content to the recipient—select a customer email with <i class="fa fa-arrow-right mx-1"></i> if unintended.
+                                        This email is internal-only. Replying on it will quote its content to the
+                                        recipient—select a customer email with <i class="fa fa-arrow-right mx-1"></i> if
+                                        unintended.
                                     </span>
                                 </div>
-                                <button type="button" class="internal-reply-warning-dismiss" onclick="dismissInternalReplyWarning()" title="Dismiss notice">
+                                <button type="button" class="internal-reply-warning-dismiss"
+                                    onclick="dismissInternalReplyWarning()" title="Dismiss notice">
                                     <i class="fa fa-xmark"></i>
                                 </button>
                             </div>
                         </div>
 
                         <!-- Friendly In-UI Fallback Confirmation Banner (No Popup) -->
-                        <div id="newEmailConfirmationBanner" class="d-none mt-2 mb-2 p-3" style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-left: 4px solid #f59e0b; border-radius: 8px; backdrop-filter: blur(8px);">
+                        <div id="newEmailConfirmationBanner" class="d-none mt-2 mb-2 p-3"
+                            style="background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.3); border-left: 4px solid #f59e0b; border-radius: 8px; backdrop-filter: blur(8px);">
                             <div class="d-flex align-items-start gap-3">
                                 <i class="fa fa-envelope-circle-check text-warning mt-1" style="font-size: 1.3rem;"></i>
                                 <div class="flex-grow-1">
-                                    <h5 class="fw-bold mb-1" style="font-size: 0.95rem; color: var(--text-primary);">Original Inbound Email Not Found</h5>
-                                    <p class="mb-2 text-muted" style="font-size: 0.85rem; line-height: 1.45;" id="newEmailConfirmationMsg">
-                                        The original inbound email could not be located in Microsoft Graph (it may have been archived, moved, or the ticket was created manually). Would you like to send this as a new email message to start a new thread?
+                                    <h5 class="fw-bold mb-1" style="font-size: 0.95rem; color: var(--text-primary);">
+                                        Original Inbound Email Not Found</h5>
+                                    <p class="mb-2 text-muted" style="font-size: 0.85rem; line-height: 1.45;"
+                                        id="newEmailConfirmationMsg">
+                                        The original inbound email could not be located in Microsoft Graph (it may have
+                                        been archived, moved, or the ticket was created manually). Would you like to
+                                        send this as a new email message to start a new thread?
                                     </p>
                                     <div class="d-flex gap-2">
-                                        <button type="button" class="btn btn-warning btn-sm fw-bold px-3 py-1 shadow-sm" onclick="confirmSendAsNewEmail()">
+                                        <button type="button" class="btn btn-warning btn-sm fw-bold px-3 py-1 shadow-sm"
+                                            onclick="confirmSendAsNewEmail()">
                                             <i class="fa fa-paper-plane me-1"></i> Send as New Email
                                         </button>
-                                        <button type="button" class="btn btn-secondary btn-sm px-3 py-1" onclick="dismissNewEmailConfirmation()">
+                                        <button type="button" class="btn btn-secondary btn-sm px-3 py-1"
+                                            onclick="dismissNewEmailConfirmation()">
                                             Cancel
                                         </button>
                                     </div>
@@ -507,12 +817,15 @@
                             </div>
                         </div>
 
-                        <div class="modal-actions" style="margin-top: 0.75rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
+                        <div class="modal-actions"
+                            style="margin-top: 0.75rem; border-top: 1px solid var(--border-color); padding-top: 0.75rem;">
                             <div style="display: flex; gap: 0.75rem; justify-content: flex-end; width: 100%;">
-                                <button type="button" class="btn btn-secondary btn-sm" id="btnSave" onclick="saveTicket()">
+                                <button type="button" class="btn btn-secondary btn-sm" id="btnSave"
+                                    onclick="saveTicket()">
                                     <i class="fa fa-floppy-disk me-1"></i> Save Draft
                                 </button>
-                                <button type="button" class="btn btn-success btn-sm" id="btnSend" onclick="sendToCustomer()">
+                                <button type="button" class="btn btn-success btn-sm" id="btnSend"
+                                    onclick="sendToCustomer()">
                                     <i class="fa fa-paper-plane me-1"></i> Send Reply
                                 </button>
                             </div>
@@ -523,55 +836,48 @@
                 <!-- Azure DevOps Create Work Item Drawer -->
                 <div class="devops-drawer" id="devopsCreateDrawer">
                     <!-- Draggable Left Resize Handle -->
-                    <div class="devops-drawer-resizer" id="devopsDrawerResizer" title="Drag left/right to resize drawer width"></div>
+                    <div class="devops-drawer-resizer" id="devopsDrawerResizer"
+                        title="Drag left/right to resize drawer width"></div>
                     <div class="devops-drawer-header">
                         <div class="d-flex align-items-center gap-2">
                             <i class="fa fa-code-branch text-info" style="font-size: 1.2rem;"></i>
-                            <h3 style="margin: 0; font-size: 1.1rem; color: var(--text-primary); font-weight: 700;">Create Azure DevOps Work Item</h3>
+                            <h3 style="margin: 0; font-size: 1.1rem; color: var(--text-primary); font-weight: 700;">
+                                Create Azure DevOps Work Item</h3>
                         </div>
-                        <button type="button" class="close-btn" onclick="closeDevOpsCreateDrawer()"><i class="fa fa-times"></i></button>
+                        <button type="button" class="close-btn" onclick="closeDevOpsCreateDrawer()"><i
+                                class="fa fa-times"></i></button>
                     </div>
                     <div class="devops-drawer-body">
                         <form id="devopsCreateForm" onsubmit="submitDevOpsCreate(event)">
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Project</label>
-                                <select class="form-select form-select-sm" id="devopsProjectSelect" onchange="onDevOpsProjectChange(this.value)">
+                                <select class="form-select form-select-sm" id="devopsProjectSelect"
+                                    onchange="onDevOpsProjectChange(this.value)">
                                     <option value="">Default Project</option>
                                 </select>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Work Item Type *</label>
-                                <select class="form-select form-select-sm" id="devopsTypeSelect" onchange="onDevOpsTypeChange()" required>
+                                <select class="form-select form-select-sm" id="devopsTypeSelect"
+                                    onchange="onDevOpsTypeChange()" required>
                                     <option value="Bug" selected>Bug</option>
                                     <option value="Task">Task</option>
                                     <option value="User Story">User Story</option>
                                     <option value="Issue">Issue</option>
                                 </select>
                             </div>
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Open Ticket Modal & Composer - end -->
+                            <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Open Ticket Modal & Composer - end -->
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Title *</label>
-                                <input type="text" class="form-control form-control-sm" id="devopsTitleInput" required placeholder="Concise title">
+                                <input type="text" class="form-control form-control-sm" id="devopsTitleInput" required
+                                    placeholder="Concise title">
                             </div>
-                            <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap Rich Text Editor for Description and Repro Steps - start -->
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Description</label>
-                                <div class="tiptap-wrapper" style="border: 1.5px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--input-bg);">
-                                    <div class="tiptap-toolbar" id="devopsDescToolbar" style="background: var(--bg-primary); border-bottom: 1px solid var(--border-color); padding: 0.3rem 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem;">
-                                        <button type="button" class="toolbar-btn" data-action="bold" title="Bold (Ctrl+B)"><i class="fa fa-bold"></i></button>
-                                        <button type="button" class="toolbar-btn" data-action="italic" title="Italic (Ctrl+I)"><i class="fa fa-italic"></i></button>
-                                        <button type="button" class="toolbar-btn" data-action="underline" title="Underline (Ctrl+U)"><i class="fa fa-underline"></i></button>
-                                        <button type="button" class="toolbar-btn" data-action="strike" title="Strikethrough"><i class="fa fa-strikethrough"></i></button>
-                                        <span class="toolbar-divider" style="width: 1px; height: 16px; background: var(--border-color); margin: 0 0.2rem;"></span>
-                                        <button type="button" class="toolbar-btn" data-action="bulletList" title="Bullet List"><i class="fa fa-list-ul"></i></button>
-                                        <button type="button" class="toolbar-btn" data-action="orderedList" title="Numbered List"><i class="fa fa-list-ol"></i></button>
-                                        <button type="button" class="toolbar-btn" data-action="blockquote" title="Quote"><i class="fa fa-quote-left"></i></button>
-                                        <span class="toolbar-divider" style="width: 1px; height: 16px; background: var(--border-color); margin: 0 0.2rem;"></span>
-                                        <button type="button" class="toolbar-btn" data-action="link" title="Insert Link"><i class="fa fa-link"></i></button>
-                                        <button type="button" class="toolbar-btn" data-action="image" title="Insert/Paste Image"><i class="fa fa-image"></i></button>
-                                        <input type="file" id="devopsDescImageInput" accept="image/*" style="display: none;">
-                                    </div>
-                                    <div id="devopsDescEditor" class="tiptap-editor-element" style="min-height: 140px; overflow-y: auto;"></div>
+                                <div class="rich-editor-wrapper">
+                                    {{ outlook_ribbon('devopsDescToolbar', 'devopsDescImageInput') }}
+                                    <div id="devopsDescEditor" class="rich-editor-surface"
+                                        style="min-height: 140px; overflow-y: auto;"></div>
                                 </div>
                             </div>
 
@@ -579,23 +885,16 @@
                             <div id="devopsBugFields">
                                 <div class="mb-3">
                                     <label class="form-label small fw-bold">Repro Steps (Bug)</label>
-                                    <div class="tiptap-wrapper" style="border: 1.5px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--input-bg);">
-                                        <div class="tiptap-toolbar" id="devopsReproToolbar" style="background: var(--bg-primary); border-bottom: 1px solid var(--border-color); padding: 0.3rem 0.5rem; display: flex; flex-wrap: wrap; gap: 0.25rem;">
-                                            <button type="button" class="toolbar-btn" data-action="bold" title="Bold (Ctrl+B)"><i class="fa fa-bold"></i></button>
-                                            <button type="button" class="toolbar-btn" data-action="italic" title="Italic (Ctrl+I)"><i class="fa fa-italic"></i></button>
-                                            <button type="button" class="toolbar-btn" data-action="orderedList" title="Numbered Steps (1, 2, 3...)"><i class="fa fa-list-ol"></i></button>
-                                            <button type="button" class="toolbar-btn" data-action="bulletList" title="Bullet List"><i class="fa fa-list-ul"></i></button>
-                                            <span class="toolbar-divider" style="width: 1px; height: 16px; background: var(--border-color); margin: 0 0.2rem;"></span>
-                                            <button type="button" class="toolbar-btn" data-action="link" title="Insert Link"><i class="fa fa-link"></i></button>
-                                            <button type="button" class="toolbar-btn" data-action="image" title="Insert/Paste Screenshot"><i class="fa fa-image"></i></button>
-                                            <input type="file" id="devopsReproImageInput" accept="image/*" style="display: none;">
-                                        </div>
-                                        <div id="devopsReproEditor" class="tiptap-editor-element" style="min-height: 140px; overflow-y: auto;"></div>
+                                    <div class="rich-editor-wrapper">
+                                        {{ outlook_ribbon('devopsReproToolbar', 'devopsReproImageInput') }}
+                                        <div id="devopsReproEditor" class="rich-editor-surface"
+                                            style="min-height: 140px; overflow-y: auto;"></div>
                                     </div>
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label small fw-bold">System Info / Environment</label>
-                                    <input type="text" class="form-control form-control-sm" id="devopsSystemInfoInput" placeholder="OS, Browser, App version...">
+                                    <input type="text" class="form-control form-control-sm" id="devopsSystemInfoInput"
+                                        placeholder="OS, Browser, App version...">
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label small fw-bold">Severity</label>
@@ -607,7 +906,6 @@
                                     </select>
                                 </div>
                             </div>
-                            <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap Rich Text Editor for Description and Repro Steps - end -->
 
                             <div class="row g-2 mb-3">
                                 <div class="col-6">
@@ -621,9 +919,14 @@
                                 </div>
                                 <div class="col-6 position-relative">
                                     <label class="form-label small fw-bold">Assigned To</label>
-                                    <input type="text" class="form-control form-control-sm" id="devopsAssignedInput" placeholder="Search team member..." autocomplete="off" oninput="onDevOpsUserSearch(this.value)" onfocus="onDevOpsUserSearch(this.value)">
+                                    <input type="text" class="form-control form-control-sm" id="devopsAssignedInput"
+                                        placeholder="Search team member..." autocomplete="off"
+                                        oninput="onDevOpsUserSearch(this.value)"
+                                        onfocus="onDevOpsUserSearch(this.value)">
                                     <input type="hidden" id="devopsAssignedValue" value="">
-                                    <div id="devopsAssignedSuggestions" style="display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; width: 100%; z-index: 1050; max-height: 200px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.18);"></div>
+                                    <div id="devopsAssignedSuggestions"
+                                        style="display: none; position: absolute; top: calc(100% + 2px); left: 0; right: 0; width: 100%; z-index: 1050; max-height: 200px; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,0.18);">
+                                    </div>
                                 </div>
                             </div>
 
@@ -644,16 +947,19 @@
 
                             <div class="mb-3">
                                 <label class="form-label small fw-bold">Tags (comma separated)</label>
-                                <input type="text" class="form-control form-control-sm" id="devopsTagsInput" placeholder="support, customer-reported">
+                                <input type="text" class="form-control form-control-sm" id="devopsTagsInput"
+                                    placeholder="support, customer-reported">
                             </div>
 
                             <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - DevOps Media Attachments & Dropzone - start -->
                             <div class="mb-3">
-                                <label class="form-label small fw-bold d-flex justify-content-between align-items-center">
+                                <label
+                                    class="form-label small fw-bold d-flex justify-content-between align-items-center">
                                     <span>📎 Attachments & Media (Screenshots / Videos)</span>
-                                    <span class="text-muted fw-normal" style="font-size: 0.75rem;">Paste (Ctrl+V) anywhere</span>
+                                    <span class="text-muted fw-normal" style="font-size: 0.75rem;">Paste (Ctrl+V)
+                                        anywhere</span>
                                 </label>
-                                
+
                                 <!-- Quick Ticket Attachments Chips -->
                                 <div id="devopsTicketAttachmentChips" class="devops-ticket-chips mb-2 d-none">
                                     <span class="text-muted small me-1">From Ticket:</span>
@@ -661,12 +967,17 @@
                                 </div>
 
                                 <!-- Drag & Drop Zone -->
-                                <div class="devops-dropzone" id="devopsAttachmentDropzone" onclick="document.getElementById('devopsAttachmentFileInput').click()">
-                                    <input type="file" id="devopsAttachmentFileInput" multiple accept="image/*,video/*,.pdf,.log,.txt" class="d-none" onchange="handleDevOpsFileSelect(event)">
+                                <div class="devops-dropzone" id="devopsAttachmentDropzone"
+                                    onclick="document.getElementById('devopsAttachmentFileInput').click()">
+                                    <input type="file" id="devopsAttachmentFileInput" multiple
+                                        accept="image/*,video/*,.pdf,.log,.txt" class="d-none"
+                                        onchange="handleDevOpsFileSelect(event)">
                                     <div class="devops-dropzone-content">
                                         <i class="fa fa-cloud-upload-alt devops-dropzone-icon"></i>
-                                        <span class="devops-dropzone-text"><strong>Click to browse</strong> or drag & drop files here</span>
-                                        <span class="devops-dropzone-sub">Images (PNG/JPG), Screen Recordings (MP4/WebM), Logs, PDFs</span>
+                                        <span class="devops-dropzone-text"><strong>Click to browse</strong> or drag &
+                                            drop files here</span>
+                                        <span class="devops-dropzone-sub">Images (PNG/JPG), Screen Recordings
+                                            (MP4/WebM), Logs, PDFs</span>
                                     </div>
                                 </div>
 
@@ -676,7 +987,8 @@
                             <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - DevOps Media Attachments & Dropzone - end -->
 
                             <div class="d-flex justify-content-end gap-2 pt-2 border-top">
-                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="closeDevOpsCreateDrawer()">Cancel</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary"
+                                    onclick="closeDevOpsCreateDrawer()">Cancel</button>
                                 <button type="submit" class="btn btn-sm btn-primary" id="btnSubmitDevOpsCreate">
                                     <span>✨ Create & Link</span>
                                 </button>
@@ -686,31 +998,38 @@
                 </div>
                 <!-- Bilal Khan (28/08/2026) Issue No  Sheet_Name  - Azure DevOps Create Work Item Drawer - end -->
 
-                <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap Floating Inline Image Toolbar - start -->
-                <div id="tiptapImageToolbar" class="tiptap-image-toolbar d-none" onclick="event.stopPropagation()">
-                    <div class="tiptap-img-btn-group">
-                        <span class="tiptap-img-label">Width:</span>
-                        <button type="button" class="tiptap-img-btn" data-width="25%" onclick="setTiptapImageWidth('25%')">25%</button>
-                        <button type="button" class="tiptap-img-btn" data-width="50%" onclick="setTiptapImageWidth('50%')">50%</button>
-                        <button type="button" class="tiptap-img-btn" data-width="75%" onclick="setTiptapImageWidth('75%')">75%</button>
-                        <button type="button" class="tiptap-img-btn" data-width="100%" onclick="setTiptapImageWidth('100%')">100%</button>
-                        <button type="button" class="tiptap-img-btn" data-width="auto" onclick="setTiptapImageWidth('auto')">Auto</button>
+                <div id="editorImageToolbar" class="editor-image-toolbar d-none" onclick="event.stopPropagation()">
+                    <div class="editor-img-btn-group">
+                        <span class="editor-img-label">Width:</span>
+                        <button type="button" class="editor-img-btn" data-width="25%"
+                            onclick="setEditorImageWidth('25%')">25%</button>
+                        <button type="button" class="editor-img-btn" data-width="50%"
+                            onclick="setEditorImageWidth('50%')">50%</button>
+                        <button type="button" class="editor-img-btn" data-width="75%"
+                            onclick="setEditorImageWidth('75%')">75%</button>
+                        <button type="button" class="editor-img-btn" data-width="100%"
+                            onclick="setEditorImageWidth('100%')">100%</button>
+                        <button type="button" class="editor-img-btn" data-width="auto"
+                            onclick="setEditorImageWidth('auto')">Auto</button>
                     </div>
-                    <div class="tiptap-img-divider"></div>
-                    <div class="tiptap-img-btn-group">
-                        <button type="button" class="tiptap-img-btn" onclick="setTiptapImageAlign('left')" title="Align Left"><i class="fa fa-align-left"></i></button>
-                        <button type="button" class="tiptap-img-btn" onclick="setTiptapImageAlign('center')" title="Align Center"><i class="fa fa-align-center"></i></button>
-                        <button type="button" class="tiptap-img-btn" onclick="setTiptapImageAlign('right')" title="Align Right"><i class="fa fa-align-right"></i></button>
+                    <div class="editor-img-divider"></div>
+                    <div class="editor-img-btn-group">
+                        <button type="button" class="editor-img-btn" onclick="setEditorImageAlign('left')"
+                            title="Align Left"><i class="fa fa-align-left"></i></button>
+                        <button type="button" class="editor-img-btn" onclick="setEditorImageAlign('center')"
+                            title="Align Center"><i class="fa fa-align-center"></i></button>
+                        <button type="button" class="editor-img-btn" onclick="setEditorImageAlign('right')"
+                            title="Align Right"><i class="fa fa-align-right"></i></button>
                     </div>
-                    <div class="tiptap-img-divider"></div>
-                    <button type="button" class="tiptap-img-btn text-danger" onclick="deleteTiptapActiveImage()" title="Remove Image"><i class="fa fa-trash-alt"></i></button>
+                    <div class="editor-img-divider"></div>
+                    <button type="button" class="editor-img-btn text-danger" onclick="deleteActiveEditorImage()"
+                        title="Remove Image"><i class="fa fa-trash-alt"></i></button>
                 </div>
-                <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap Floating Inline Image Toolbar - end -->
             </div>
         </div>
     </div>
 
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Modals and SLA Analytics - start -->
+    <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Modals and SLA Analytics - start -->
     <div class="refresh-indicator" id="refreshIndicator">
         <i class="fa fa-sync fa-spin me-1"></i> Auto-refreshing...
     </div>
@@ -720,30 +1039,41 @@
 
     <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
         <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
+            <div class="modal-content"
+                style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.3);">
                 <div class="modal-header" style="border-bottom: 1px solid var(--border-color);">
                     <h5 class="modal-title fw-bold"><i class="fa fa-key me-2 text-warning"></i> Change Password</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="closeChangePasswordModal()"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"
+                        onclick="closeChangePasswordModal()"></button>
                 </div>
                 <form id="changePasswordForm" onsubmit="handleDashboardChangePassword(event)">
                     <div class="modal-body">
-                        <p class="mb-3">Updating password for: <strong id="changePasswordUsername">{{ user.username }}</strong></p>
+                        <p class="mb-3">Updating password for: <strong id="changePasswordUsername">{{ user.username
+                                }}</strong></p>
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Current (Old) Password</label>
-                            <input type="password" class="form-control" id="changePasswordOldInput" name="old_password" required placeholder="Enter your current password" style="background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color);">
+                            <input type="password" class="form-control" id="changePasswordOldInput" name="old_password"
+                                required placeholder="Enter your current password"
+                                style="background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color);">
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-semibold">New Secure Password</label>
-                            <input type="password" class="form-control" id="changePasswordNewInput" name="new_password" required minlength="6" placeholder="Minimum 6 characters" style="background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color);">
+                            <input type="password" class="form-control" id="changePasswordNewInput" name="new_password"
+                                required minlength="6" placeholder="Minimum 6 characters"
+                                style="background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color);">
                         </div>
                         <div class="mb-3">
                             <label class="form-label fw-semibold">Confirm New Password</label>
-                            <input type="password" class="form-control" id="changePasswordConfirmInput" name="confirm_password" required minlength="6" placeholder="Re-enter new password" style="background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color);">
+                            <input type="password" class="form-control" id="changePasswordConfirmInput"
+                                name="confirm_password" required minlength="6" placeholder="Re-enter new password"
+                                style="background: var(--input-bg); color: var(--text-primary); border: 1px solid var(--border-color);">
                         </div>
                     </div>
                     <div class="modal-footer" style="border-top: 1px solid var(--border-color);">
-                        <button type="button" class="btn btn-light" data-bs-dismiss="modal" onclick="closeChangePasswordModal()">Cancel</button>
-                        <button type="submit" class="btn btn-primary" id="btnSubmitChangePassword">Update Password</button>
+                        <button type="button" class="btn btn-light" data-bs-dismiss="modal"
+                            onclick="closeChangePasswordModal()">Cancel</button>
+                        <button type="submit" class="btn btn-primary" id="btnSubmitChangePassword">Update
+                            Password</button>
                     </div>
                 </form>
             </div>
@@ -762,7 +1092,8 @@
                     <button class="btn btn-outline-light btn-sm" onclick="exportTimeline()" id="btnExportLogs">
                         <i class="fa fa-file-export me-1"></i> Export Logs
                     </button>
-                    <button type="button" class="modal-action-btn modal-close-btn" onclick="closeTimeline()" title="Close (ESC)">
+                    <button type="button" class="modal-action-btn modal-close-btn" onclick="closeTimeline()"
+                        title="Close (ESC)">
                         <i class="fa fa-times"></i>
                     </button>
                 </div>
@@ -822,7 +1153,7 @@
             </div>
         </div>
     </div>
-<!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Modals and SLA Analytics - end -->
+    <!-- Bilal Khan (01/09/2026) Issue No  Sheet_Name  - Vector Icons for Modals and SLA Analytics - end -->
 
     <!-- Preview Modal -->
     <div id="previewModal" class="modal" style="z-index: 2500;">
@@ -831,7 +1162,8 @@
                 <h3 id="previewTitle" style="margin:0; font-size: 1.1rem; color: var(--text-primary);">Preview</h3>
                 <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <button class="btn btn-secondary btn-sm" id="btnDownloadPreview">Download</button>
-                    <button type="button" class="modal-action-btn modal-close-btn" onclick="closePreview()" title="Close (ESC)">
+                    <button type="button" class="modal-action-btn modal-close-btn" onclick="closePreview()"
+                        title="Close (ESC)">
                         <i class="fa fa-times"></i>
                     </button>
                 </div>
@@ -844,25 +1176,33 @@
 
     <!-- Quick Add Modal -->
     <div id="quickAddModal" class="modal" style="z-index: 2500;">
-        <div class="modal-content" style="max-width: 480px; padding: 1.5rem; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 16px 40px rgba(0,0,0,0.35);">
-            <div class="d-flex justify-content-between align-items-center mb-3 pb-2" style="border-bottom: 1px solid var(--border-color);">
+        <div class="modal-content"
+            style="max-width: 480px; padding: 1.5rem; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 16px 40px rgba(0,0,0,0.35);">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2"
+                style="border-bottom: 1px solid var(--border-color);">
                 <div class="d-flex align-items-center gap-2">
-                    <div style="width: 36px; height: 36px; border-radius: 8px; background: rgba(59, 130, 246, 0.12); display: flex; align-items: center; justify-content: center; color: var(--primary);">
+                    <div
+                        style="width: 36px; height: 36px; border-radius: 8px; background: rgba(59, 130, 246, 0.12); display: flex; align-items: center; justify-content: center; color: var(--primary);">
                         <i class="fa fa-user-plus" style="font-size: 1.1rem;"></i>
                     </div>
                     <div>
-                        <h4 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);">Quick Add</h4>
-                        <p style="margin: 0; font-size: 0.78rem; color: var(--text-secondary);">Register an organization member</p>
+                        <h4 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);">Quick
+                            Add</h4>
+                        <p style="margin: 0; font-size: 0.78rem; color: var(--text-secondary);">Register an organization
+                            member</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeQuickAddModal()" style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.2rem; line-height: 1;">
+                <button type="button" onclick="closeQuickAddModal()"
+                    style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.2rem; line-height: 1;">
                     <i class="fa fa-times"></i>
                 </button>
             </div>
 
-            <div class="alert alert-info py-2 px-3 mb-3 d-flex align-items-start gap-2" style="background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25); border-radius: 8px; font-size: 0.84rem; color: var(--text-primary); line-height: 1.4;">
+            <div class="alert alert-info py-2 px-3 mb-3 d-flex align-items-start gap-2"
+                style="background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25); border-radius: 8px; font-size: 0.84rem; color: var(--text-primary); line-height: 1.4;">
                 <i class="fa fa-info-circle text-info mt-1" style="flex-shrink: 0;"></i>
-                <span>This employee does not exist in the database. Registering them now will assign them immediately to this ticket.</span>
+                <span>This employee does not exist in the database. Registering them now will assign them immediately to
+                    this ticket.</span>
             </div>
 
             <form id="quickAddForm" onsubmit="event.preventDefault(); submitQuickAddUser();">
@@ -870,47 +1210,65 @@
 
                 <div class="row g-2 mb-3">
                     <div class="col-6">
-                        <label class="form-label small fw-bold" style="color: var(--text-secondary);"><i class="fa fa-user me-1"></i> First Name</label>
-                        <input type="text" id="quickAddFirstName" class="form-control form-control-sm" placeholder="e.g. Bilal" required oninput="updateQuickAddPreview()">
+                        <label class="form-label small fw-bold" style="color: var(--text-secondary);"><i
+                                class="fa fa-user me-1"></i> First Name</label>
+                        <input type="text" id="quickAddFirstName" class="form-control form-control-sm"
+                            placeholder="e.g. Bilal" required oninput="updateQuickAddPreview()">
                     </div>
                     <div class="col-6">
-                        <label class="form-label small fw-bold" style="color: var(--text-secondary);"><i class="fa fa-user me-1"></i> Last Name</label>
-                        <input type="text" id="quickAddLastName" class="form-control form-control-sm" placeholder="e.g. Khan" required oninput="updateQuickAddPreview()">
+                        <label class="form-label small fw-bold" style="color: var(--text-secondary);"><i
+                                class="fa fa-user me-1"></i> Last Name</label>
+                        <input type="text" id="quickAddLastName" class="form-control form-control-sm"
+                            placeholder="e.g. Khan" required oninput="updateQuickAddPreview()">
                     </div>
                 </div>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-bold mb-1" style="color: var(--text-secondary);"><i class="fa fa-shield-alt me-1"></i> Role</label>
+                    <label class="form-label small fw-bold mb-1" style="color: var(--text-secondary);"><i
+                            class="fa fa-shield-alt me-1"></i> Role</label>
                     <div class="d-flex gap-3 align-items-center">
                         <div class="form-check">
-                            <input class="form-check-input" type="radio" name="quickAddRole" id="roleStaff" value="staff" checked onchange="updateQuickAddPreview()">
-                            <label class="form-check-label small" for="roleStaff" style="color: var(--text-primary); cursor: pointer;">
+                            <input class="form-check-input" type="radio" name="quickAddRole" id="roleStaff"
+                                value="staff" checked onchange="updateQuickAddPreview()">
+                            <label class="form-check-label small" for="roleStaff"
+                                style="color: var(--text-primary); cursor: pointer;">
                                 <i class="fa fa-user me-1 text-primary"></i> Staff
                             </label>
                         </div>
                         <div class="form-check">
-                            <input class="form-check-input" type="radio" name="quickAddRole" id="roleAdmin" value="admin" onchange="updateQuickAddPreview()">
-                            <label class="form-check-label small" for="roleAdmin" style="color: var(--text-primary); cursor: pointer;">
+                            <input class="form-check-input" type="radio" name="quickAddRole" id="roleAdmin"
+                                value="admin" onchange="updateQuickAddPreview()">
+                            <label class="form-check-label small" for="roleAdmin"
+                                style="color: var(--text-primary); cursor: pointer;">
                                 <i class="fa fa-shield-alt me-1 text-warning"></i> Admin
                             </label>
                         </div>
                     </div>
                 </div>
 
-                <div class="preview-box p-3 mb-3" style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px;">
+                <div class="preview-box p-3 mb-3"
+                    style="background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: 8px;">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span style="font-size: 0.78rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">System Username / ID</span>
-                        <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #10b981; font-size: 0.72rem; font-weight: 600;"><i class="fa fa-check-circle me-1"></i> first_name_last_name</span>
+                        <span
+                            style="font-size: 0.78rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 600;">System
+                            Username / ID</span>
+                        <span class="badge"
+                            style="background: rgba(16, 185, 129, 0.12); color: #10b981; font-size: 0.72rem; font-weight: 600;"><i
+                                class="fa fa-check-circle me-1"></i> first_name_last_name</span>
                     </div>
-                    <div id="quickAddUsernamePreview" style="font-family: monospace; font-size: 1.05rem; font-weight: 700; color: var(--primary);">first_last</div>
-                    <div class="mt-2 pt-2 d-flex justify-content-between align-items-center" style="border-top: 1px dashed var(--border-color); font-size: 0.78rem; color: var(--text-secondary);">
+                    <div id="quickAddUsernamePreview"
+                        style="font-family: monospace; font-size: 1.05rem; font-weight: 700; color: var(--primary);">
+                        first_last</div>
+                    <div class="mt-2 pt-2 d-flex justify-content-between align-items-center"
+                        style="border-top: 1px dashed var(--border-color); font-size: 0.78rem; color: var(--text-secondary);">
                         <span><i class="fa fa-key me-1"></i> Default Password: <code>India@123</code></span>
                         <span id="quickAddRolePreview"><i class="fa fa-user-tag me-1"></i> Role: Staff</span>
                     </div>
                 </div>
 
                 <div class="d-flex justify-content-end gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="closeQuickAddModal()">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="closeQuickAddModal()">Cancel</button>
                     <button type="submit" class="btn btn-sm btn-primary" id="btnSubmitQuickAdd">
                         <i class="fa fa-user-plus me-1"></i> Register & Assign
                     </button>
@@ -921,23 +1279,30 @@
 
     <!-- Stop Timer Confirmation Modal on Email Send -->
     <div id="stopTimerModal" class="modal" style="z-index: 2600;">
-        <div class="modal-content" style="max-width: 440px; padding: 1.5rem; text-align: left; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 16px 40px rgba(0,0,0,0.35);">
-            <div class="d-flex align-items-center justify-content-between pb-3 mb-3" style="border-bottom: 1px solid var(--border-color);">
+        <div class="modal-content"
+            style="max-width: 440px; padding: 1.5rem; text-align: left; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 16px 40px rgba(0,0,0,0.35);">
+            <div class="d-flex align-items-center justify-content-between pb-3 mb-3"
+                style="border-bottom: 1px solid var(--border-color);">
                 <div class="d-flex align-items-center gap-2">
-                    <div style="width: 36px; height: 36px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); color: #f59e0b; display: flex; align-items: center; justify-content: center;">
+                    <div
+                        style="width: 36px; height: 36px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); color: #f59e0b; display: flex; align-items: center; justify-content: center;">
                         <i class="fa fa-clock" style="font-size: 1.1rem;"></i>
                     </div>
                     <div>
-                        <h4 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);">Stop Timer?</h4>
-                        <p style="margin: 0; font-size: 0.78rem; color: var(--text-secondary);">Active collaboration deadline detected</p>
+                        <h4 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);">Stop
+                            Timer?</h4>
+                        <p style="margin: 0; font-size: 0.78rem; color: var(--text-secondary);">Active collaboration
+                            deadline detected</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeStopTimerModal(false)" style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.2rem; line-height: 1;">
+                <button type="button" onclick="closeStopTimerModal(false)"
+                    style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.2rem; line-height: 1;">
                     <i class="fa fa-times"></i>
                 </button>
             </div>
 
-            <div class="p-3 mb-3" style="background: rgba(245, 158, 11, 0.06); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; font-size: 0.88rem; color: var(--text-primary); line-height: 1.5;">
+            <div class="p-3 mb-3"
+                style="background: rgba(245, 158, 11, 0.06); border: 1px solid rgba(245, 158, 11, 0.25); border-radius: 8px; font-size: 0.88rem; color: var(--text-primary); line-height: 1.5;">
                 An active co-worker due in deadline is running on this ticket:
                 <div class="mt-2 fw-bold d-flex align-items-center gap-2" style="color: #f59e0b;">
                     <i class="fa fa-hourglass-half"></i> <span id="stopTimerModalDeadlineText">--</span>
@@ -948,10 +1313,12 @@
             </div>
 
             <div class="d-flex justify-content-end gap-2 pt-2">
-                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="confirmSendWithTimerDecision(false)" style="font-weight: 600; padding: 7px 14px;">
+                <button type="button" class="btn btn-outline-secondary btn-sm"
+                    onclick="confirmSendWithTimerDecision(false)" style="font-weight: 600; padding: 7px 14px;">
                     Keep Timer Running
                 </button>
-                <button type="button" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1" onclick="confirmSendWithTimerDecision(true)" style="font-weight: 600; padding: 7px 14px;">
+                <button type="button" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1"
+                    onclick="confirmSendWithTimerDecision(true)" style="font-weight: 600; padding: 7px 14px;">
                     <i class="fa fa-stop-circle"></i> Stop Timer & Send
                 </button>
             </div>
@@ -960,40 +1327,52 @@
 
     <!-- Recipient Domain Safety Confirmation Modal -->
     <div id="domainSafetyModal" class="modal" style="z-index: 2600; display: none;">
-        <div class="modal-content" style="max-width: 500px; padding: 1.5rem; text-align: left; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 16px 40px rgba(0,0,0,0.35);">
-            <div class="d-flex align-items-center justify-content-between pb-3 mb-3" style="border-bottom: 1px solid var(--border-color);">
+        <div class="modal-content"
+            style="max-width: 500px; padding: 1.5rem; text-align: left; border-radius: 12px; background: var(--bg-card); border: 1px solid var(--border-color); box-shadow: 0 16px 40px rgba(0,0,0,0.35);">
+            <div class="d-flex align-items-center justify-content-between pb-3 mb-3"
+                style="border-bottom: 1px solid var(--border-color);">
                 <div class="d-flex align-items-center gap-2">
-                    <div style="width: 38px; height: 38px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); color: #f59e0b; display: flex; align-items: center; justify-content: center;">
+                    <div
+                        style="width: 38px; height: 38px; border-radius: 8px; background: rgba(245, 158, 11, 0.12); color: #f59e0b; display: flex; align-items: center; justify-content: center;">
                         <i class="fa fa-shield-halved" style="font-size: 1.2rem;"></i>
                     </div>
                     <div>
-                        <h4 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);">External Recipient Alert</h4>
-                        <p style="margin: 0; font-size: 0.78rem; color: var(--text-secondary);">Recipients outside customer group detected</p>
+                        <h4 style="margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--text-primary);">
+                            External Recipient Alert</h4>
+                        <p style="margin: 0; font-size: 0.78rem; color: var(--text-secondary);">Recipients outside
+                            customer group detected</p>
                     </div>
                 </div>
-                <button type="button" onclick="closeDomainSafetyModal()" style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.2rem; line-height: 1;">
+                <button type="button" onclick="closeDomainSafetyModal()"
+                    style="background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 1.2rem; line-height: 1;">
                     <i class="fa fa-times"></i>
                 </button>
             </div>
 
-            <div class="p-2 px-3 mb-3 d-flex align-items-center gap-2" style="background: rgba(45, 106, 79, 0.08); border: 1px solid rgba(45, 106, 79, 0.2); border-radius: 8px; font-size: 0.85rem; color: var(--text-primary);">
+            <div class="p-2 px-3 mb-3 d-flex align-items-center gap-2"
+                style="background: rgba(45, 106, 79, 0.08); border: 1px solid rgba(45, 106, 79, 0.2); border-radius: 8px; font-size: 0.85rem; color: var(--text-primary);">
                 <i class="fa fa-building" style="color: var(--accent);"></i>
                 <span>Customer Group: <strong id="domainSafetyGroupName">--</strong></span>
-                <span class="badge ms-auto" id="domainSafetyAllowedDomainsBadge" style="background: var(--accent); color: #fff; font-size: 0.72rem;"></span>
+                <span class="badge ms-auto" id="domainSafetyAllowedDomainsBadge"
+                    style="background: var(--accent); color: #fff; font-size: 0.72rem;"></span>
             </div>
 
             <p class="mb-2 text-secondary" style="font-size: 0.85rem; line-height: 1.45;">
-                The following recipient addresses do not belong to the customer's registered group domains. Please verify that sharing this correspondence is intended:
+                The following recipient addresses do not belong to the customer's registered group domains. Please
+                verify that sharing this correspondence is intended:
             </p>
 
-            <div id="domainSafetyRecipientList" class="p-2 mb-3" style="max-height: 160px; overflow-y: auto; background: var(--bg-surface-subtle); border: 1px solid var(--border-color); border-radius: 8px; display: flex; flex-direction: column; gap: 0.4rem;">
+            <div id="domainSafetyRecipientList" class="p-2 mb-3"
+                style="max-height: 160px; overflow-y: auto; background: var(--bg-surface-subtle); border: 1px solid var(--border-color); border-radius: 8px; display: flex; flex-direction: column; gap: 0.4rem;">
             </div>
 
             <div class="d-flex justify-content-end gap-2 pt-2" style="border-top: 1px solid var(--border-color);">
-                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeDomainSafetyModal()" style="font-weight: 600; padding: 7px 14px;">
+                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeDomainSafetyModal()"
+                    style="font-weight: 600; padding: 7px 14px;">
                     <i class="fa fa-arrow-left me-1"></i> Review Recipients
                 </button>
-                <button type="button" class="btn btn-warning btn-sm d-inline-flex align-items-center gap-1" onclick="confirmSendWithExternalDomains()" style="font-weight: 600; padding: 7px 14px;">
+                <button type="button" class="btn btn-warning btn-sm d-inline-flex align-items-center gap-1"
+                    onclick="confirmSendWithExternalDomains()" style="font-weight: 600; padding: 7px 14px;">
                     <i class="fa fa-paper-plane me-1"></i> Confirm & Send Anyway
                 </button>
             </div>
@@ -1014,16 +1393,19 @@
                         <p class="merge-modal-subtitle">Consolidate this ticket into an existing thread</p>
                     </div>
                 </div>
-                <button type="button" class="modal-action-btn modal-close-btn" onclick="closeMergeModal()" title="Close (ESC)">
+                <button type="button" class="modal-action-btn modal-close-btn" onclick="closeMergeModal()"
+                    title="Close (ESC)">
                     <i class="fa fa-times"></i>
                 </button>
             </div>
 
             <div class="merge-modal-body">
                 <div class="merge-notice-banner">
-                    <i class="fa fa-triangle-exclamation text-warning mt-1" style="flex-shrink: 0; font-size: 1.1rem;"></i>
+                    <i class="fa fa-triangle-exclamation text-warning mt-1"
+                        style="flex-shrink: 0; font-size: 1.1rem;"></i>
                     <div>
-                        <strong>Notice:</strong> All messages, replies, and attachments will be migrated to the target ticket. 
+                        <strong>Notice:</strong> All messages, replies, and attachments will be migrated to the target
+                        ticket.
                         This ticket will be marked as merged and archived. Target ticket will be reopened if closed.
                     </div>
                 </div>
@@ -1045,13 +1427,11 @@
                 </div>
                 <div class="merge-search-bar-wrapper">
                     <i class="fa fa-search merge-search-icon"></i>
-                    <input type="text"
-                           id="mergeSearchInput"
-                           class="merge-search-input"
-                           placeholder="Search by subject, ticket ID (e.g. 360-0907-03), or customer email..."
-                           oninput="handleMergeSearchInput(this.value)"
-                           autocomplete="off">
-                    <button type="button" class="merge-search-clear" id="mergeSearchClearBtn" onclick="clearMergeSearch()" style="display: none;">
+                    <input type="text" id="mergeSearchInput" class="merge-search-input"
+                        placeholder="Search by subject, ticket ID (e.g. 360-0907-03), or customer email..."
+                        oninput="handleMergeSearchInput(this.value)" autocomplete="off">
+                    <button type="button" class="merge-search-clear" id="mergeSearchClearBtn"
+                        onclick="clearMergeSearch()" style="display: none;">
                         <i class="fa fa-times"></i>
                     </button>
                 </div>
@@ -1065,8 +1445,9 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeMergeModal()">
                     Cancel
                 </button>
-                <button type="button" class="btn btn-warning btn-sm d-inline-flex align-items-center gap-1 merge-confirm-btn"
-                        id="btnConfirmMerge" disabled onclick="confirmMergeExecution()">
+                <button type="button"
+                    class="btn btn-warning btn-sm d-inline-flex align-items-center gap-1 merge-confirm-btn"
+                    id="btnConfirmMerge" disabled onclick="confirmMergeExecution()">
                     <i class="fa fa-code-merge"></i>
                     <span>Merge into Selected Ticket</span>
                 </button>
@@ -1082,22 +1463,18 @@
         const testCC = "{{ test_cc }}";
     </script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
-    <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap v2 ESM CDN Loader at Body Bottom - start -->
     <script type="module">
-        import { Editor } from 'https://esm.sh/@tiptap/core@2.6.6';
-        import StarterKit from 'https://esm.sh/@tiptap/starter-kit@2.6.6';
-        import Image from 'https://esm.sh/@tiptap/extension-image@2.6.6';
-        import Link from 'https://esm.sh/@tiptap/extension-link@2.6.6';
-        import Underline from 'https://esm.sh/@tiptap/extension-underline@2.6.6';
-
-        window.TiptapModules = { Editor, StarterKit, Image, Link, Underline };
-        window.dispatchEvent(new CustomEvent('tiptap-ready'));
-        if (typeof initTiptapEditor === 'function') {
-            initTiptapEditor();
+        try {
+            const Rooster = await import('https://esm.sh/roosterjs@9');
+            window.RoosterModules = Rooster;
+            window.dispatchEvent(new CustomEvent('rooster-ready'));
+        } catch (err) {
+            console.error('Failed to load RoosterJS editor module:', err);
+            window.RoosterLoadError = err;
+            window.dispatchEvent(new CustomEvent('rooster-load-failed', { detail: err }));
         }
     </script>
-    <!-- Bilal Khan (31/08/2026) Issue No  Sheet_Name  - Tiptap v2 ESM CDN Loader at Body Bottom - end -->
-    <script src="{{ url_for('static', filename='dashboard/dashboard.js') }}?v=20261203_reply_target"></script>
+    <script src="{{ url_for('static', filename='dashboard/dashboard.js') }}?v=20261204_rooster_clean"></script>
 </body>
 
 </html>
